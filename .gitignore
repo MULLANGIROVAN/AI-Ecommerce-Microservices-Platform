@@ -1,0 +1,34 @@
+# IntelliJ
+.idea/
+*.iml
+out/
+
+# Java / Maven
+target/
+*.class
+*.jar
+*.war
+
+# Secrets
+.env
+.env.*
+!.env.example
+application-local.properties
+secrets.properties
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Node.js
+node_modules/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
