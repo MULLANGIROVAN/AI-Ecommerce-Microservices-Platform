@@ -17,8 +17,10 @@ function authMiddleware(req, res, next) {
   const token = authHeader.substring(7);
 
   try {
+    // auth-service's jjwt picks the HMAC algorithm from the key size
+    // (our 56-byte secret produces HS384), so accept all HS* variants.
     const decoded = jwt.verify(token, process.env.JWT_SECRET, {
-      algorithms: ['HS256'],
+      algorithms: ['HS256', 'HS384', 'HS512'],
     });
 
     req.user = {
