@@ -15,13 +15,16 @@ public class AuthService {
     private final AuthUserRepository authUserRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final LoginRateLimiter loginRateLimiter;
 
     public AuthService(AuthUserRepository authUserRepository,
                        PasswordEncoder passwordEncoder,
-                       JwtService jwtService) {
+                       JwtService jwtService,
+                       LoginRateLimiter loginRateLimiter) {
         this.authUserRepository = authUserRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     public void register(RegisterRequest request) {
@@ -44,21 +47,31 @@ public class AuthService {
 
     public String login(LoginRequest request) {
 
-        AuthUser user = authUserRepository
-                .findByEmail(request.getEmail())
-                .orElseThrow(() ->
-                        new InvalidCredentialsException("Invalid email or password"));
+        String rateLimitKey = request.getEmail().toLowerCase();
+        loginRateLimiter.checkAllowed(rateLimitKey);
 
-        if (!passwordEncoder.matches(
-                request.getPassword(),
-                user.getPassword())) {
+        try {
+            AuthUser user = authUserRepository
+                    .findByEmail(request.getEmail())
+                    .orElseThrow(() ->
+                            new InvalidCredentialsException("Invalid email or password"));
 
-            throw new InvalidCredentialsException("Invalid email or password");
+            if (!passwordEncoder.matches(
+                    request.getPassword(),
+                    user.getPassword())) {
+
+                throw new InvalidCredentialsException("Invalid email or password");
+            }
+
+            String token = jwtService.generateToken(
+                    user.getEmail(),
+                    user.getRole()
+            );
+            loginRateLimiter.onSuccess(rateLimitKey);
+            return token;
+        } catch (InvalidCredentialsException e) {
+            loginRateLimiter.onFailure(rateLimitKey);
+            throw e;
         }
-
-        return jwtService.generateToken(
-                user.getEmail(),
-                user.getRole()
-        );
     }
 }

@@ -5,6 +5,7 @@ import com.rovan.authservice.dto.RegisterRequest;
 import com.rovan.authservice.entity.AuthUser;
 import com.rovan.authservice.exception.EmailAlreadyExistsException;
 import com.rovan.authservice.exception.InvalidCredentialsException;
+import com.rovan.authservice.exception.TooManyRequestsException;
 import com.rovan.authservice.repository.AuthUserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,7 +59,7 @@ class AuthServiceTest {
             }
         };
 
-        authService = new AuthService(repository, encoder, jwtService);
+        authService = new AuthService(repository, encoder, jwtService, new LoginRateLimiter());
     }
 
     private RegisterRequest registerRequest(String email, String password) {
@@ -114,5 +115,41 @@ class AuthServiceTest {
     void loginWithUnknownEmailThrows() {
         assertThrows(InvalidCredentialsException.class,
                 () -> authService.login(loginRequest("ghost@example.com", "password123")));
+    }
+
+    @Test
+    void loginLockedAfterRepeatedFailures() {
+        authService.register(registerRequest("alice@example.com", "password123"));
+
+        for (int i = 0; i < 5; i++) {
+            assertThrows(InvalidCredentialsException.class,
+                    () -> authService.login(loginRequest("alice@example.com", "wrongpassword")));
+        }
+
+        // Even the CORRECT password is now rejected while locked.
+        assertThrows(TooManyRequestsException.class,
+                () -> authService.login(loginRequest("alice@example.com", "password123")));
+    }
+
+    @Test
+    void successfulLoginResetsFailureCounter() {
+        authService.register(registerRequest("alice@example.com", "password123"));
+
+        for (int i = 0; i < 4; i++) {
+            assertThrows(InvalidCredentialsException.class,
+                    () -> authService.login(loginRequest("alice@example.com", "wrongpassword")));
+        }
+
+        // Success clears the counter — next failure starts from 1 again.
+        assertDoesNotThrow(
+                () -> authService.login(loginRequest("alice@example.com", "password123")));
+
+        for (int i = 0; i < 4; i++) {
+            assertThrows(InvalidCredentialsException.class,
+                    () -> authService.login(loginRequest("alice@example.com", "wrongpassword")));
+        }
+        // Still not locked (only 4 consecutive failures).
+        assertDoesNotThrow(
+                () -> authService.login(loginRequest("alice@example.com", "password123")));
     }
 }
