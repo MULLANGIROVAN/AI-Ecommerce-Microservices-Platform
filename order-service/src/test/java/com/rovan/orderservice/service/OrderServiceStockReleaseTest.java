@@ -34,6 +34,9 @@ class OrderServiceStockReleaseTest {
     @Mock
     private ProductClient productClient;
 
+    @Mock
+    private StockReleaseTracker stockReleaseTracker;
+
     @InjectMocks
     private OrderService orderService;
 
@@ -97,5 +100,31 @@ class OrderServiceStockReleaseTest {
         assertThrows(OrderException.class,
                 () -> orderService.cancelOrder(order.getId(), "other@example.com", "USER", "jwt"));
         verify(productClient, never()).releaseStock(any(), anyInt(), any());
+    }
+
+    @Test
+    void alreadyReleasedItemIsSkippedOnRetry() {
+        OrderItem item = order.getItems().get(0);
+        item.setStockReleased(true);
+
+        orderService.cancelOrder(order.getId(), "demo@example.com", "USER", "jwt");
+
+        verify(productClient, never()).releaseStock(any(), anyInt(), any());
+        verify(stockReleaseTracker, never()).markReleased(any());
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+    }
+
+    @Test
+    void failedReleaseUnmarksItemSoRetryCanSucceed() {
+        doThrow(new RuntimeException("product-service down"))
+                .when(productClient).releaseStock(any(), anyInt(), any());
+
+        assertThrows(RuntimeException.class,
+                () -> orderService.cancelOrder(order.getId(), "demo@example.com", "USER", "jwt"));
+
+        verify(stockReleaseTracker).markReleased(any());
+        verify(stockReleaseTracker).markUnreleased(any());
+        // Status must NOT be cancelled — the order stays retryable.
+        assertEquals(OrderStatus.PAYMENT_FAILED, order.getStatus());
     }
 }

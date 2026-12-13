@@ -31,13 +31,16 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final ProductClient productClient;
+    private final StockReleaseTracker stockReleaseTracker;
 
     @PersistenceContext
     private EntityManager entityManager;
 
-    public OrderService(OrderRepository orderRepository, ProductClient productClient) {
+    public OrderService(OrderRepository orderRepository, ProductClient productClient,
+                        StockReleaseTracker stockReleaseTracker) {
         this.orderRepository = orderRepository;
         this.productClient = productClient;
+        this.stockReleaseTracker = stockReleaseTracker;
     }
 
     @Transactional
@@ -192,9 +195,26 @@ public class OrderService {
     // stay reserved through PENDING -> PAYMENT_PENDING -> PAYMENT_FAILED so a
     // payment retry is always fulfillable. They are released exactly once,
     // when the order reaches CANCELLED.
+    //
+    // Retry safety: each item's release is tracked by a committed
+    // stockReleased flag, so if the loop fails partway (e.g. item 2 of 3),
+    // a retried cancel skips already-released items instead of
+    // double-releasing them.
     private void releaseReservedStock(Order order, String authToken) {
         for (OrderItem item : order.getItems()) {
-            productClient.releaseStock(item.getProductId(), item.getQuantity(), authToken);
+            if (item.isStockReleased()) {
+                continue;
+            }
+            // Mark BEFORE the remote call: if the process dies between mark
+            // and release the stock stays reserved (safe: undersell, never
+            // oversell). If releaseStock throws we unmark so a retry works.
+            stockReleaseTracker.markReleased(item.getId());
+            try {
+                productClient.releaseStock(item.getProductId(), item.getQuantity(), authToken);
+            } catch (RuntimeException e) {
+                stockReleaseTracker.markUnreleased(item.getId());
+                throw e;
+            }
         }
     }
 

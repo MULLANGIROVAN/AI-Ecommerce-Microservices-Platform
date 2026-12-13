@@ -40,6 +40,11 @@ public class OrderItem {
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 
+    // Set once this item's reserved stock has been returned to
+    // product-service, so a retried cancel never double-releases.
+    @Column(nullable = false, columnDefinition = "boolean not null default false")
+    private boolean stockReleased = false;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "order_id", nullable = false)
     private Order order;
@@ -89,6 +94,14 @@ public class OrderItem {
 
     public void setSubtotal(BigDecimal subtotal) {
         this.subtotal = subtotal;
+    }
+
+    public boolean isStockReleased() {
+        return stockReleased;
+    }
+
+    public void setStockReleased(boolean stockReleased) {
+        this.stockReleased = stockReleased;
     }
 
     public Order getOrder() {
