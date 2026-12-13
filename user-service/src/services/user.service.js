@@ -55,7 +55,16 @@ const userService = {
 
     const existing = await prisma.userProfile.findUnique({ where: { email } });
     if (existing) {
-      throw new HttpError(409, 'Profile already exists for this user');
+      if (existing.isActive) {
+        throw new HttpError(409, 'Profile already exists for this user');
+      }
+      // Soft-deleted profile: reactivate it with the new data instead of
+      // blocking recreation forever.
+      const revived = await prisma.userProfile.update({
+        where: { email },
+        data: { isActive: true, ...pickProfileFields(data) },
+      });
+      return toProfileResponse(revived);
     }
 
     const profile = await prisma.userProfile.create({

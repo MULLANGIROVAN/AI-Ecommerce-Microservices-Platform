@@ -115,3 +115,19 @@ test('deleteMyProfile soft-deletes and blocks further reads', async () => {
     (err) => err.statusCode === 404
   );
 });
+
+test('createProfile reactivates a soft-deleted profile', async () => {
+  await userService.createProfile('a@b.com', { fullName: 'Old Name', phone: '111' });
+  await userService.deleteMyProfile('a@b.com');
+
+  const revived = await userService.createProfile('a@b.com', {
+    fullName: 'New Name', phone: '222',
+  });
+
+  assert.strictEqual(revived.fullName, 'New Name');
+  assert.strictEqual(revived.phone, '222');
+
+  // And the profile is readable again.
+  const fetched = await userService.getMyProfile('a@b.com');
+  assert.strictEqual(fetched.fullName, 'New Name');
+});
