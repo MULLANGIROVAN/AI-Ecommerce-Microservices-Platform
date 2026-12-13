@@ -16,7 +16,10 @@ public enum OrderStatus {
     private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = Map.of(
             PENDING, Set.of(PAYMENT_PENDING, CANCELLED),
             PAYMENT_PENDING, Set.of(CONFIRMED, PAYMENT_FAILED, CANCELLED),
-            PAYMENT_FAILED, Set.of(),
+            // PAYMENT_FAILED is not terminal: the customer may retry the
+            // payment (back to PAYMENT_PENDING) or abandon the order
+            // (CANCELLED releases the reserved stock).
+            PAYMENT_FAILED, Set.of(PAYMENT_PENDING, CANCELLED),
             CONFIRMED, Set.of(PROCESSING),
             PROCESSING, Set.of(SHIPPED),
             SHIPPED, Set.of(DELIVERED),

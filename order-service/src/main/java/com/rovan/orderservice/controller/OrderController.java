@@ -84,7 +84,8 @@ public class OrderController {
         return orderService.updateStatus(
                 id,
                 request.getStatus(),
-                (String) httpRequest.getAttribute("userRole")
+                (String) httpRequest.getAttribute("userRole"),
+                (String) httpRequest.getAttribute("authToken")
         );
     }
 

@@ -124,7 +124,8 @@ public class OrderService {
     }
 
     @Transactional
-    public OrderResponse updateStatus(UUID id, OrderStatus newStatus, String actorRole) {
+    public OrderResponse updateStatus(UUID id, OrderStatus newStatus, String actorRole,
+                                      String authToken) {
         if (!"ADMIN".equals(actorRole)) {
             throw new OrderException(403, "Only ADMIN can change order status");
         }
@@ -137,6 +138,12 @@ public class OrderService {
                     "Invalid status transition: " + current + " -> " + newStatus);
         }
 
+        // Cancelling via the admin path must release reserved stock too,
+        // same as the customer cancel endpoint.
+        if (newStatus == OrderStatus.CANCELLED) {
+            releaseReservedStock(order, authToken);
+        }
+
         order.setStatus(newStatus);
         return mapToResponse(orderRepository.save(order));
     }
@@ -147,18 +154,25 @@ public class OrderService {
         requireOwnershipOrAdmin(order, requesterEmail, requesterRole);
 
         OrderStatus current = order.getStatus();
-        if (current != OrderStatus.PENDING && current != OrderStatus.PAYMENT_PENDING) {
+        if (!current.canTransitionTo(OrderStatus.CANCELLED)) {
             throw new OrderException(409,
                     "Order cannot be cancelled in status: " + current);
         }
 
-        // Release reserved stock before marking cancelled.
-        for (OrderItem item : order.getItems()) {
-            productClient.releaseStock(item.getProductId(), item.getQuantity(), authToken);
-        }
+        releaseReservedStock(order, authToken);
 
         order.setStatus(OrderStatus.CANCELLED);
         orderRepository.save(order);
+    }
+
+    // Stock policy: units are reserved (decremented) at order creation and
+    // stay reserved through PENDING -> PAYMENT_PENDING -> PAYMENT_FAILED so a
+    // payment retry is always fulfillable. They are released exactly once,
+    // when the order reaches CANCELLED.
+    private void releaseReservedStock(Order order, String authToken) {
+        for (OrderItem item : order.getItems()) {
+            productClient.releaseStock(item.getProductId(), item.getQuantity(), authToken);
+        }
     }
 
     private Order findOrderOrThrow(UUID id) {

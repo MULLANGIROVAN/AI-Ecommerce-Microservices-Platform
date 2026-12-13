@@ -30,10 +30,19 @@ class OrderStatusTest {
     }
 
     @Test
+    void paymentFailedCanRetryPaymentOrCancel() {
+        assertTrue(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.PAYMENT_PENDING));
+        assertTrue(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.CANCELLED));
+        assertFalse(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.CONFIRMED));
+        assertFalse(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.PENDING));
+    }
+
+    @Test
     void terminalStatesAllowNoTransitions() {
         assertFalse(OrderStatus.DELIVERED.canTransitionTo(OrderStatus.CANCELLED));
         assertFalse(OrderStatus.CANCELLED.canTransitionTo(OrderStatus.PENDING));
         assertFalse(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.CONFIRMED));
+        assertFalse(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.DELIVERED));
     }
 
     @Test
