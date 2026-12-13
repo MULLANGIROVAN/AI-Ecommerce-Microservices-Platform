@@ -4,6 +4,7 @@ import com.rovan.orderservice.exception.OrderException;
 import com.rovan.orderservice.exception.ResourceNotFoundException;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -16,9 +17,12 @@ import org.springframework.web.client.RestTemplate;
 public class ProductClient {
 
     private final RestTemplate loadBalancedRestTemplate;
+    private final String internalServiceToken;
 
-    public ProductClient(@Qualifier("loadBalancedRestTemplate") RestTemplate restTemplate) {
+    public ProductClient(@Qualifier("loadBalancedRestTemplate") RestTemplate restTemplate,
+                         @Value("${internal.service.token}") String internalServiceToken) {
         this.loadBalancedRestTemplate = restTemplate;
+        this.internalServiceToken = internalServiceToken;
     }
 
     // Calls product-service directly through Eureka (lb://PRODUCT-SERVICE),
@@ -51,6 +55,7 @@ public class ProductClient {
     private ProductInfo postStockOp(Long productId, String op, int quantity, String authToken) {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(authToken);
+        headers.set("X-Internal-Token", internalServiceToken);
         HttpEntity<Void> entity = new HttpEntity<>(headers);
 
         try {

@@ -2,6 +2,7 @@ package com.rovan.productservice.service;
 
 import java.io.IOException;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -16,9 +17,12 @@ import jakarta.servlet.http.HttpServletResponse;
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
+    private final String internalServiceToken;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
+    public JwtAuthenticationFilter(JwtService jwtService,
+                                   @Value("${internal.service.token}") String internalServiceToken) {
         this.jwtService = jwtService;
+        this.internalServiceToken = internalServiceToken;
     }
 
     @Override
@@ -67,8 +71,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String role = claims.get("role", String.class);
 
         // Stock reserve/release endpoints are called by order-service on
-        // behalf of customers — any valid token is allowed, not just ADMIN.
+        // behalf of customers. They require BOTH a valid customer JWT AND
+        // the shared internal service token — a USER token alone is not
+        // enough to manipulate stock directly against :8082.
         boolean isStockOperation = path.matches("/api/products/\\d+/(reserve|release)");
+
+        if (isStockOperation) {
+            String internalToken = request.getHeader("X-Internal-Token");
+            if (internalToken == null
+                    || !internalToken.equals(internalServiceToken)) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                        "Internal service token required");
+                return;
+            }
+        }
 
         // Only ADMIN can modify products
         if (!isStockOperation && !"ADMIN".equals(role)) {
