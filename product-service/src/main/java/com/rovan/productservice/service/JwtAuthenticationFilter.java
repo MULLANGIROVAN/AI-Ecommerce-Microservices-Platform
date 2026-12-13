@@ -66,8 +66,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String email = claims.getSubject();
         String role = claims.get("role", String.class);
 
+        // Stock reserve/release endpoints are called by order-service on
+        // behalf of customers — any valid token is allowed, not just ADMIN.
+        boolean isStockOperation = path.matches("/api/products/\\d+/(reserve|release)");
+
         // Only ADMIN can modify products
-        if (!"ADMIN".equals(role)) {
+        if (!isStockOperation && !"ADMIN".equals(role)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
                     "Only ADMIN can modify products");
             return;

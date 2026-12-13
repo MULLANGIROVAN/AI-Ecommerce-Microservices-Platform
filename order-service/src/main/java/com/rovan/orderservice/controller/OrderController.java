@@ -1,0 +1,105 @@
+package com.rovan.orderservice.controller;
+
+import com.rovan.orderservice.dto.OrderRequest;
+import com.rovan.orderservice.dto.OrderResponse;
+import com.rovan.orderservice.dto.StatusUpdateRequest;
+import com.rovan.orderservice.service.OrderService;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/orders")
+public class OrderController {
+
+    private final OrderService orderService;
+
+    public OrderController(OrderService orderService) {
+        this.orderService = orderService;
+    }
+
+    // Create an order — identity and prices are server-side only.
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderResponse createOrder(
+            @Valid @RequestBody OrderRequest request,
+            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            HttpServletRequest httpRequest) {
+
+        return orderService.createOrder(
+                (String) httpRequest.getAttribute("userEmail"),
+                request,
+                (String) httpRequest.getAttribute("authToken"),
+                idempotencyKey
+        );
+    }
+
+    // All orders for the authenticated user.
+    @GetMapping("/my-orders")
+    public List<OrderResponse> getMyOrders(HttpServletRequest httpRequest) {
+        return orderService.getMyOrders((String) httpRequest.getAttribute("userEmail"));
+    }
+
+    // Single order — owner or ADMIN only (enforced in service).
+    @GetMapping("/{id}")
+    public OrderResponse getOrderById(
+            @PathVariable UUID id,
+            HttpServletRequest httpRequest) {
+
+        return orderService.getOrderById(
+                id,
+                (String) httpRequest.getAttribute("userEmail"),
+                (String) httpRequest.getAttribute("userRole")
+        );
+    }
+
+    // Paginated list of ALL orders — ADMIN only (enforced in service).
+    @GetMapping
+    public Page<OrderResponse> getAllOrders(
+            @PageableDefault(size = 10, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            HttpServletRequest httpRequest) {
+
+        // Reuse the same ownership/admin gate: non-admins get 403.
+        orderService.requireAdmin((String) httpRequest.getAttribute("userRole"));
+        return orderService.getAllOrders(pageable);
+    }
+
+    // Admin-only status transition.
+    @PatchMapping("/{id}/status")
+    public OrderResponse updateStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody StatusUpdateRequest request,
+            HttpServletRequest httpRequest) {
+
+        return orderService.updateStatus(
+                id,
+                request.getStatus(),
+                (String) httpRequest.getAttribute("userRole")
+        );
+    }
+
+    // Owner (or admin) cancels an eligible order; stock is released.
+    @PatchMapping("/{id}/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancelOrder(
+            @PathVariable UUID id,
+            HttpServletRequest httpRequest) {
+
+        orderService.cancelOrder(
+                id,
+                (String) httpRequest.getAttribute("userEmail"),
+                (String) httpRequest.getAttribute("userRole"),
+                (String) httpRequest.getAttribute("authToken")
+        );
+    }
+}

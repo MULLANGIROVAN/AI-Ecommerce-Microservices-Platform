@@ -1,0 +1,9 @@
+target/
+*.class
+*.jar
+*.war
+
+# Secrets
+.env
+.env.*
+!.env.example

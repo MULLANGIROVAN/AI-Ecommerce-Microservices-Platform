@@ -88,6 +88,25 @@ public class ProductController {
         return productService.updateStock(id, quantity);
     }
 
+    // Reserve stock for an order (called by order-service with the
+    // customer's JWT; any authenticated role may reserve for purchase)
+    @PostMapping("/{id}/reserve")
+    public ProductResponse reserveStock(
+            @PathVariable Long id,
+            @RequestParam Integer quantity) {
+
+        return productService.reserveStock(id, quantity);
+    }
+
+    // Release previously reserved stock (order cancellation)
+    @PostMapping("/{id}/release")
+    public ProductResponse releaseStock(
+            @PathVariable Long id,
+            @RequestParam Integer quantity) {
+
+        return productService.releaseStock(id, quantity);
+    }
+
     // Delete a product
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

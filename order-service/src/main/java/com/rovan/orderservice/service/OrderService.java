@@ -1,0 +1,198 @@
+package com.rovan.orderservice.service;
+
+import com.rovan.orderservice.client.ProductClient;
+import com.rovan.orderservice.client.ProductInfo;
+import com.rovan.orderservice.dto.OrderItemRequest;
+import com.rovan.orderservice.dto.OrderItemResponse;
+import com.rovan.orderservice.dto.OrderRequest;
+import com.rovan.orderservice.dto.OrderResponse;
+import com.rovan.orderservice.entity.Order;
+import com.rovan.orderservice.entity.OrderItem;
+import com.rovan.orderservice.entity.OrderStatus;
+import com.rovan.orderservice.exception.OrderException;
+import com.rovan.orderservice.exception.ResourceNotFoundException;
+import com.rovan.orderservice.repository.OrderRepository;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+@Service
+public class OrderService {
+
+    private final OrderRepository orderRepository;
+    private final ProductClient productClient;
+
+    public OrderService(OrderRepository orderRepository, ProductClient productClient) {
+        this.orderRepository = orderRepository;
+        this.productClient = productClient;
+    }
+
+    @Transactional
+    public OrderResponse createOrder(String userEmail, OrderRequest request, String authToken,
+                                     String idempotencyKey) {
+        // Retry safety: same key returns the already-created order.
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
+            if (existing.isPresent()) {
+                return mapToResponse(existing.get());
+            }
+        }
+
+        List<ReservedItem> reserved = new ArrayList<>();
+        try {
+            Order order = new Order();
+            order.setUserEmail(userEmail);
+            order.setStatus(OrderStatus.PENDING);
+            order.setIdempotencyKey(idempotencyKey);
+
+            BigDecimal total = BigDecimal.ZERO;
+
+            for (OrderItemRequest itemRequest : request.getItems()) {
+                ProductInfo product = productClient.getProduct(itemRequest.getProductId());
+
+                if (product.getStockQuantity() == null
+                        || product.getStockQuantity() < itemRequest.getQuantity()) {
+                    throw new OrderException(409,
+                            "Insufficient stock for product: " + product.getName());
+                }
+
+                // Reserve stock atomically in product-service. If this fails
+                // (race condition), earlier reservations are compensated below.
+                productClient.reserveStock(product.getId(), itemRequest.getQuantity(), authToken);
+                reserved.add(new ReservedItem(product.getId(), itemRequest.getQuantity()));
+
+                BigDecimal unitPrice = product.getPrice(); // trusted server-side price
+                BigDecimal subtotal = unitPrice.multiply(BigDecimal.valueOf(itemRequest.getQuantity()));
+                total = total.add(subtotal);
+
+                OrderItem item = new OrderItem();
+                item.setProductId(product.getId());
+                item.setProductName(product.getName());
+                item.setUnitPrice(unitPrice);
+                item.setQuantity(itemRequest.getQuantity());
+                item.setSubtotal(subtotal);
+                order.addItem(item);
+            }
+
+            order.setTotalAmount(total);
+            Order saved = orderRepository.save(order);
+            return mapToResponse(saved);
+        } catch (RuntimeException e) {
+            // Compensate: release any stock already reserved for this order.
+            for (ReservedItem r : reserved) {
+                try {
+                    productClient.releaseStock(r.productId, r.quantity, authToken);
+                } catch (RuntimeException ignored) {
+                    // best-effort compensation; logged by caller context
+                }
+            }
+            throw e;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public OrderResponse getOrderById(UUID id, String requesterEmail, String requesterRole) {
+        Order order = findOrderOrThrow(id);
+        requireOwnershipOrAdmin(order, requesterEmail, requesterRole);
+        return mapToResponse(order);
+    }
+
+    @Transactional(readOnly = true)
+    public List<OrderResponse> getMyOrders(String userEmail) {
+        return orderRepository.findByUserEmailOrderByCreatedAtDesc(userEmail)
+                .stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    public void requireAdmin(String role) {
+        if (!"ADMIN".equals(role)) {
+            throw new OrderException(403, "Admin access required");
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderResponse> getAllOrders(Pageable pageable) {
+        return orderRepository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    @Transactional
+    public OrderResponse updateStatus(UUID id, OrderStatus newStatus, String actorRole) {
+        if (!"ADMIN".equals(actorRole)) {
+            throw new OrderException(403, "Only ADMIN can change order status");
+        }
+
+        Order order = findOrderOrThrow(id);
+        OrderStatus current = order.getStatus();
+
+        if (!current.canTransitionTo(newStatus)) {
+            throw new OrderException(409,
+                    "Invalid status transition: " + current + " -> " + newStatus);
+        }
+
+        order.setStatus(newStatus);
+        return mapToResponse(orderRepository.save(order));
+    }
+
+    @Transactional
+    public void cancelOrder(UUID id, String requesterEmail, String requesterRole, String authToken) {
+        Order order = findOrderOrThrow(id);
+        requireOwnershipOrAdmin(order, requesterEmail, requesterRole);
+
+        OrderStatus current = order.getStatus();
+        if (current != OrderStatus.PENDING && current != OrderStatus.PAYMENT_PENDING) {
+            throw new OrderException(409,
+                    "Order cannot be cancelled in status: " + current);
+        }
+
+        // Release reserved stock before marking cancelled.
+        for (OrderItem item : order.getItems()) {
+            productClient.releaseStock(item.getProductId(), item.getQuantity(), authToken);
+        }
+
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+    }
+
+    private Order findOrderOrThrow(UUID id) {
+        return orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + id));
+    }
+
+    private void requireOwnershipOrAdmin(Order order, String email, String role) {
+        boolean owner = order.getUserEmail().equals(email);
+        boolean admin = "ADMIN".equals(role);
+        if (!owner && !admin) {
+            throw new OrderException(403, "You do not have access to this order");
+        }
+    }
+
+    private OrderResponse mapToResponse(Order order) {
+        OrderResponse response = new OrderResponse();
+        response.setId(order.getId());
+        response.setUserEmail(order.getUserEmail());
+        response.setStatus(order.getStatus());
+        response.setTotalAmount(order.getTotalAmount());
+        response.setCreatedAt(order.getCreatedAt());
+        response.setUpdatedAt(order.getUpdatedAt());
+        response.setItems(order.getItems().stream()
+                .map(item -> new OrderItemResponse(
+                        item.getProductId(),
+                        item.getProductName(),
+                        item.getUnitPrice(),
+                        item.getQuantity(),
+                        item.getSubtotal()))
+                .toList());
+        return response;
+    }
+
+    private record ReservedItem(Long productId, int quantity) {
+    }
+}

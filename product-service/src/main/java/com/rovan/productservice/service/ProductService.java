@@ -3,12 +3,14 @@ package com.rovan.productservice.service;
 import com.rovan.productservice.dto.ProductRequest;
 import com.rovan.productservice.dto.ProductResponse;
 import com.rovan.productservice.entity.Product;
+import com.rovan.productservice.exception.InsufficientStockException;
 import com.rovan.productservice.exception.ResourceNotFoundException;
 import com.rovan.productservice.repository.ProductRepository;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -101,6 +103,39 @@ public class ProductService {
         Product savedProduct = productRepository.save(product);
 
         return mapToResponse(savedProduct);
+    }
+
+    // Atomically reserve stock for an order. Returns the updated product.
+    @Transactional
+    public ProductResponse reserveStock(Long id, Integer quantity) {
+        validateQuantity(quantity);
+        findProductById(id); // 404 if product doesn't exist
+
+        int updated = productRepository.decrementStock(id, quantity);
+        if (updated == 0) {
+            throw new InsufficientStockException(
+                    "Insufficient stock for product id: " + id);
+        }
+
+        return mapToResponse(findProductById(id));
+    }
+
+    // Release previously reserved stock (e.g. on order cancellation).
+    @Transactional
+    public ProductResponse releaseStock(Long id, Integer quantity) {
+        validateQuantity(quantity);
+        findProductById(id);
+
+        productRepository.incrementStock(id, quantity);
+
+        return mapToResponse(findProductById(id));
+    }
+
+    private void validateQuantity(Integer quantity) {
+        if (quantity == null || quantity <= 0) {
+            throw new IllegalArgumentException(
+                    "Quantity must be a positive integer");
+        }
     }
 
     private Product findProductById(Long id) {
