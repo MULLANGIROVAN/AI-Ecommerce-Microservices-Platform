@@ -18,6 +18,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +32,9 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final ProductClient productClient;
 
+    @PersistenceContext
+    private EntityManager entityManager;
+
     public OrderService(OrderRepository orderRepository, ProductClient productClient) {
         this.orderRepository = orderRepository;
         this.productClient = productClient;
@@ -37,8 +43,19 @@ public class OrderService {
     @Transactional
     public OrderResponse createOrder(String userEmail, OrderRequest request, String authToken,
                                      String idempotencyKey) {
-        // Retry safety: same key returns the already-created order.
+        // Serialize concurrent requests that share an Idempotency-Key.
+        // A Postgres transaction-scoped advisory lock makes the second
+        // request wait for the first to commit, after which the
+        // findByIdempotencyKey check below sees the winner's order.
+        // (Catch-and-return inside the tx is impossible: Postgres aborts
+        // the whole transaction on a constraint violation.)
         if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            entityManager.createNativeQuery(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")
+                    .setParameter(1, idempotencyKey)
+                    .getSingleResult();
+
+            // Retry safety: same key returns the already-created order.
             var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
             if (existing.isPresent()) {
                 return mapToResponse(existing.get());
@@ -82,18 +99,24 @@ public class OrderService {
             }
 
             order.setTotalAmount(total);
-            Order saved = orderRepository.save(order);
+            // saveAndFlush forces the INSERT now so a unique-constraint
+            // violation (concurrent idempotency-key race) is catchable here
+            // instead of escaping at transaction commit.
+            Order saved = orderRepository.saveAndFlush(order);
             return mapToResponse(saved);
         } catch (RuntimeException e) {
-            // Compensate: release any stock already reserved for this order.
-            for (ReservedItem r : reserved) {
-                try {
-                    productClient.releaseStock(r.productId, r.quantity, authToken);
-                } catch (RuntimeException ignored) {
-                    // best-effort compensation; logged by caller context
-                }
-            }
+            compensate(reserved, authToken);
             throw e;
+        }
+    }
+
+    private void compensate(List<ReservedItem> reserved, String authToken) {
+        for (ReservedItem r : reserved) {
+            try {
+                productClient.releaseStock(r.productId, r.quantity, authToken);
+            } catch (RuntimeException ignored) {
+                // best-effort compensation; logged by caller context
+            }
         }
     }
 
