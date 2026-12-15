@@ -47,6 +47,8 @@ const fakePrisma = {
     },
     findMany: async ({ where } = {}) =>
       [...payments.values()].filter((p) => matchesWhere(p, where)),
+    count: async ({ where } = {}) =>
+      [...payments.values()].filter((p) => matchesWhere(p, where)).length,
     create: async ({ data }) => {
       const row = {
         id: `pay-${++idCounter}`,
@@ -166,7 +168,8 @@ test('GET /my-payments with valid JWT -> 200 list', async () => {
     headers: { Authorization: `Bearer ${userToken}` },
   });
   assert.strictEqual(res.status, 200);
-  assert.ok(Array.isArray(await res.json()));
+  const body = await res.json();
+  assert.ok(Array.isArray(body.content));
 });
 
 test('GET /:id unknown payment -> 404', async () => {

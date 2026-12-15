@@ -28,7 +28,10 @@ const paymentController = {
 
   async getMyPayments(req, res, next) {
     try {
-      const payments = await paymentService.getMyPayments(req.user.email);
+      const payments = await paymentService.getMyPayments(req.user.email, {
+        page: req.query.page,
+        size: req.query.size,
+      });
       res.status(200).json(payments);
     } catch (err) {
       next(err);

@@ -189,13 +189,28 @@ const paymentService = {
     return toResponse(payment, { simulated: getProvider().simulated });
   },
 
-  async getMyPayments(userEmail) {
-    const payments = await prisma.payment.findMany({
-      where: { userEmail },
-      orderBy: { createdAt: 'desc' },
-    });
+  async getMyPayments(userEmail, { page = 0, size = 20 } = {}) {
+    const take = Math.min(Math.max(parseInt(size, 10) || 20, 1), 100);
+    const skip = Math.max(parseInt(page, 10) || 0, 0) * take;
+
+    const [rows, total] = await Promise.all([
+      prisma.payment.findMany({
+        where: { userEmail },
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+      }),
+      prisma.payment.count({ where: { userEmail } }),
+    ]);
+
     const simulated = getProvider().simulated;
-    return payments.map((p) => toResponse(p, { simulated }));
+    return {
+      content: rows.map((p) => toResponse(p, { simulated })),
+      totalElements: total,
+      totalPages: Math.ceil(total / take),
+      number: skip / take,
+      size: take,
+    };
   },
 
   // POST /api/payments/:id/verify — asks the PROVIDER for ground truth.

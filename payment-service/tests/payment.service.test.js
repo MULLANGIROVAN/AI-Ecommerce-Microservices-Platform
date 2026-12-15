@@ -47,6 +47,8 @@ const fakePrisma = {
     },
     findMany: async ({ where } = {}) =>
       [...payments.values()].filter((p) => matchesWhere(p, where)),
+    count: async ({ where } = {}) =>
+      [...payments.values()].filter((p) => matchesWhere(p, where)).length,
     create: async ({ data }) => {
       if (data.idempotencyKey) {
         for (const p of payments.values()) {
@@ -356,8 +358,9 @@ test('getMyPayments returns only own payments', async () => {
   });
 
   const alicePayments = await paymentService.getMyPayments(ALICE.email);
-  assert.strictEqual(alicePayments.length, 1);
-  assert.strictEqual(alicePayments[0].userEmail, 'alice@example.com');
+  assert.strictEqual(alicePayments.content.length, 1);
+  assert.strictEqual(alicePayments.content[0].userEmail, 'alice@example.com');
+  assert.strictEqual(alicePayments.totalElements, 1);
 });
 
 // ---------- verify ----------
