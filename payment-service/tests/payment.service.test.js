@@ -100,6 +100,24 @@ const fakePrisma = {
       webhookEvents.set(key, row);
       return row;
     },
+    update: async ({ where, data }) => {
+      for (const [key, row] of webhookEvents) {
+        if (row.id === where.id) {
+          Object.assign(row, data);
+          return row;
+        }
+      }
+      throw new Error('not found');
+    },
+    delete: async ({ where }) => {
+      for (const [key, row] of webhookEvents) {
+        if (row.id === where.id) {
+          webhookEvents.delete(key);
+          return row;
+        }
+      }
+      throw new Error('not found');
+    },
     updateMany: async ({ where, data }) => {
       let count = 0;
       for (const [key, row] of webhookEvents) {
@@ -497,4 +515,21 @@ test('webhook success never touches REFUND_PENDING', async () => {
   await paymentService.handleWebhook(webhookBody({ eventId: 'evt_refund_pending' }), 'valid-sig');
 
   assert.strictEqual(payments.get(p.id).status, 'REFUND_PENDING');
+});
+
+test('webhook processing failure removes dedup marker so retry works', async () => {
+  const p = await initiate();
+  const origUpdate = fakePrisma.payment.update;
+  fakePrisma.payment.update = async () => { throw new Error('db down'); };
+
+  await assert.rejects(
+    () => paymentService.handleWebhook(webhookBody(), 'valid-sig')
+  );
+  fakePrisma.payment.update = origUpdate;
+
+  // Dedup marker was rolled back — provider retry reprocesses.
+  assert.strictEqual(webhookEvents.size, 0);
+  const retry = await paymentService.handleWebhook(webhookBody(), 'valid-sig');
+  assert.strictEqual(retry.duplicate, false);
+  assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
 });

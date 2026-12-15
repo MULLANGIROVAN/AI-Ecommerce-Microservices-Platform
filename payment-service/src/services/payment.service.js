@@ -292,9 +292,12 @@ const paymentService = {
       throw new HttpError(400, 'Unrecognized webhook payload');
     }
 
-    // Dedup: first delivery wins; replays are acked without reprocessing.
+    // Dedup marker is written first so concurrent duplicates are caught,
+    // BUT if processing fails we delete it — otherwise the provider's
+    // retry would hit P2002 and the event would be lost forever.
+    let eventRow;
     try {
-      await prisma.webhookEvent.create({
+      eventRow = await prisma.webhookEvent.create({
         data: {
           provider: provider.name,
           eventId: event.eventId,
@@ -310,39 +313,45 @@ const paymentService = {
       throw err;
     }
 
-    const lookupKeys = [
-      event.providerOrderId ? { providerOrderId: event.providerOrderId } : null,
-      event.providerPaymentId ? { providerPaymentId: event.providerPaymentId } : null,
-    ].filter(Boolean);
+    try {
+      const lookupKeys = [
+        event.providerOrderId ? { providerOrderId: event.providerOrderId } : null,
+        event.providerPaymentId ? { providerPaymentId: event.providerPaymentId } : null,
+      ].filter(Boolean);
 
-    const payment = lookupKeys.length > 0
-      ? await prisma.payment.findFirst({ where: { OR: lookupKeys } })
-      : null;
+      const payment = lookupKeys.length > 0
+        ? await prisma.payment.findFirst({ where: { OR: lookupKeys } })
+        : null;
 
-    if (payment) {
-      const updates = {};
-      if (event.eventType === 'payment.success'
-          && VERIFIABLE_STATUSES.has(payment.status)) {
-        updates.status = 'SUCCESS';
-        updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
-        updates.failureReason = null;
-      } else if (event.eventType === 'payment.failed'
-          && !['SUCCESS', 'REFUNDED', 'REFUND_PENDING'].includes(payment.status)) {
-        updates.status = 'FAILED';
-        updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
-        updates.failureReason = event.failureReason || 'Payment failed';
+      if (payment) {
+        const updates = {};
+        if (event.eventType === 'payment.success'
+            && VERIFIABLE_STATUSES.has(payment.status)) {
+          updates.status = 'SUCCESS';
+          updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
+          updates.failureReason = null;
+        } else if (event.eventType === 'payment.failed'
+            && !['SUCCESS', 'REFUNDED', 'REFUND_PENDING'].includes(payment.status)) {
+          updates.status = 'FAILED';
+          updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
+          updates.failureReason = event.failureReason || 'Payment failed';
+        }
+        // Otherwise: stale/out-of-order event — record but don't regress.
+
+        if (Object.keys(updates).length > 0) {
+          await prisma.payment.update({ where: { id: payment.id }, data: updates });
+        }
       }
-      // Otherwise: stale/out-of-order event — record but don't regress.
 
-      if (Object.keys(updates).length > 0) {
-        await prisma.payment.update({ where: { id: payment.id }, data: updates });
-      }
+      await prisma.webhookEvent.update({
+        where: { id: eventRow.id },
+        data: { processed: true },
+      });
+    } catch (err) {
+      // Roll back the dedup marker so the provider's retry reprocesses.
+      await prisma.webhookEvent.delete({ where: { id: eventRow.id } }).catch(() => {});
+      throw err;
     }
-
-    await prisma.webhookEvent.updateMany({
-      where: { provider: provider.name, eventId: event.eventId },
-      data: { processed: true },
-    });
 
     return { received: true, duplicate: false };
   },
