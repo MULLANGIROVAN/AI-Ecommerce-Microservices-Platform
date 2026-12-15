@@ -353,6 +353,22 @@ test('verifyPayment returns 502 on provider timeout, status unchanged', async ()
   assert.strictEqual(payments.get(p.id).status, 'PENDING');
 });
 
+test('verifyPayment never regresses REFUND_PENDING', async () => {
+  const p = await initiate();
+  payments.get(p.id).status = 'REFUND_PENDING';
+
+  const v = await paymentService.verifyPayment(p.id, ALICE);
+  assert.strictEqual(v.status, 'REFUND_PENDING');
+});
+
+test('FAILED payment reconciles to SUCCESS when provider reports paid', async () => {
+  const p = await initiate();
+  payments.get(p.id).status = 'FAILED';
+
+  const v = await paymentService.verifyPayment(p.id, ALICE);
+  assert.strictEqual(v.status, 'SUCCESS');
+});
+
 // ---------- refund ----------
 
 test('refund only allowed after SUCCESS', async () => {
@@ -463,4 +479,22 @@ test('webhook does not regress a SUCCESS payment', async () => {
   );
 
   assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});
+
+test('webhook success reconciles a FAILED payment', async () => {
+  const p = await initiate();
+  payments.get(p.id).status = 'FAILED';
+
+  await paymentService.handleWebhook(webhookBody({ eventId: 'evt_recover' }), 'valid-sig');
+
+  assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});
+
+test('webhook success never touches REFUND_PENDING', async () => {
+  const p = await initiate();
+  payments.get(p.id).status = 'REFUND_PENDING';
+
+  await paymentService.handleWebhook(webhookBody({ eventId: 'evt_refund_pending' }), 'valid-sig');
+
+  assert.strictEqual(payments.get(p.id).status, 'REFUND_PENDING');
 });

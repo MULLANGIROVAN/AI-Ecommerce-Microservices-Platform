@@ -13,6 +13,12 @@ const PAYABLE_ORDER_STATUSES = new Set([
 // Payment statuses that still hold a live provider attempt.
 const ACTIVE_PAYMENT_STATUSES = new Set(['INITIATED', 'PENDING']);
 
+// Statuses verify/webhook may transition FROM. FAILED is included so a
+// locally-failed payment can be reconciled to SUCCESS when the provider
+// later reports captured funds (async methods like UPI). SUCCESS,
+// REFUNDED and REFUND_PENDING are terminal/in-flight and never regress.
+const VERIFIABLE_STATUSES = new Set(['INITIATED', 'PENDING', 'FAILED']);
+
 function toResponse(payment, { simulated = false } = {}) {
   return {
     id: payment.id,
@@ -186,7 +192,9 @@ const paymentService = {
     if (!payment.providerOrderId) {
       throw new HttpError(409, 'Payment has no provider order to verify');
     }
-    if (payment.status === 'SUCCESS' || payment.status === 'REFUNDED') {
+    if (!VERIFIABLE_STATUSES.has(payment.status)) {
+      // SUCCESS / REFUNDED / REFUND_PENDING — terminal or refund in
+      // flight; provider status must never overwrite these.
       return toResponse(payment, { simulated: getProvider().simulated });
     }
 
@@ -314,7 +322,7 @@ const paymentService = {
     if (payment) {
       const updates = {};
       if (event.eventType === 'payment.success'
-          && ACTIVE_PAYMENT_STATUSES.has(payment.status)) {
+          && VERIFIABLE_STATUSES.has(payment.status)) {
         updates.status = 'SUCCESS';
         updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
         updates.failureReason = null;
