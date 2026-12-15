@@ -66,6 +66,9 @@ const paymentService = {
   // POST /api/payments/initiate
   // Amount and ownership are verified against Order Service — the client
   // only supplies orderId (+ optional Idempotency-Key and paymentMethod).
+  // paymentMethod is informational only: it is stored for reporting/audit
+  // but never sent to the provider — the actual method (UPI/card/netbanking)
+  // is chosen by the customer at the provider's checkout.
   async initiatePayment({ userEmail, role, authToken, orderId, paymentMethod, idempotencyKey }) {
     if (!orderId) {
       throw new HttpError(400, 'orderId is required');
