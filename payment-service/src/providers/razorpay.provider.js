@@ -126,6 +126,9 @@ const razorpayProvider = {
       eventType,
       providerOrderId: entity.order_id || null,
       providerPaymentId: entity.id || null,
+      // Razorpay amounts are in the smallest currency unit (paise).
+      amount: entity.amount != null ? entity.amount / 100 : null,
+      currency: entity.currency || null,
       failureReason: entity.error_description || entity.error_reason || null,
     };
   },

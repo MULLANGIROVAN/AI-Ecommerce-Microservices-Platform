@@ -517,6 +517,33 @@ test('webhook success never touches REFUND_PENDING', async () => {
   assert.strictEqual(payments.get(p.id).status, 'REFUND_PENDING');
 });
 
+test('webhook success with correct amount/currency marks SUCCESS', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(
+    webhookBody({ eventId: 'evt_amt_ok', amount: 499, currency: 'INR' }),
+    'valid-sig'
+  );
+  assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});
+
+test('webhook success with wrong amount does NOT mark SUCCESS', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(
+    webhookBody({ eventId: 'evt_amt_bad', amount: 1, currency: 'INR' }),
+    'valid-sig'
+  );
+  assert.strictEqual(payments.get(p.id).status, 'PENDING');
+});
+
+test('webhook success with wrong currency does NOT mark SUCCESS', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(
+    webhookBody({ eventId: 'evt_ccy_bad', amount: 499, currency: 'USD' }),
+    'valid-sig'
+  );
+  assert.strictEqual(payments.get(p.id).status, 'PENDING');
+});
+
 test('webhook processing failure removes dedup marker so retry works', async () => {
   const p = await initiate();
   const origUpdate = fakePrisma.payment.update;

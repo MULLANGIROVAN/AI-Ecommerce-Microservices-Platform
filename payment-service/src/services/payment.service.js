@@ -325,7 +325,15 @@ const paymentService = {
 
       if (payment) {
         const updates = {};
-        if (event.eventType === 'payment.success'
+        // Never mark SUCCESS on mismatched amount/currency — the event is
+        // recorded but the payment stays in its current state for review.
+        const amountMatches = event.amount == null
+          || Math.abs(Number(payment.amount) - Number(event.amount)) < 0.01;
+        const currencyMatches = !event.currency
+          || String(payment.currency).toUpperCase() === String(event.currency).toUpperCase();
+        const moneyVerified = amountMatches && currencyMatches;
+
+        if (event.eventType === 'payment.success' && moneyVerified
             && VERIFIABLE_STATUSES.has(payment.status)) {
           updates.status = 'SUCCESS';
           updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;

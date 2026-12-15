@@ -82,6 +82,8 @@ const mockProvider = {
       eventType,
       providerOrderId: body.providerOrderId,
       providerPaymentId: body.providerPaymentId || mockPaymentId(body.providerOrderId),
+      amount: body.amount != null ? Number(body.amount) : null,
+      currency: body.currency || null,
       failureReason: body.failureReason || null,
     };
   },
