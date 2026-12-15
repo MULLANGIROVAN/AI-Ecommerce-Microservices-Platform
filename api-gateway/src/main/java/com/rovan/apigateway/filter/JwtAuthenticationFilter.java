@@ -44,9 +44,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Payment provider webhooks carry no customer JWT — they are
-        // authenticated downstream by provider signature verification.
-        if (path.equals("/api/payments/webhook")) {
+        // Payment provider webhooks (POST only) carry no customer JWT —
+        // they are authenticated downstream by signature verification.
+        if ("POST".equalsIgnoreCase(method)
+                && path.equals("/api/payments/webhook")) {
             filterChain.doFilter(request, response);
             return;
         }
