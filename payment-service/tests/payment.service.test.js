@@ -297,6 +297,35 @@ test('concurrent initiate with same key resolves to one payment', async () => {
   assert.strictEqual(a.id, b.id);
 });
 
+test('stale INITIATED payment expires so order can be paid again', async () => {
+  // Orphaned INITIATED row (simulates crash before provider call).
+  const orphan = await fakePrisma.payment.create({
+    data: {
+      orderId: 'order-1', userEmail: ALICE.email, amount: 499,
+      currency: 'INR', provider: 'mock', status: 'INITIATED',
+    },
+  });
+  orphan.createdAt = new Date(Date.now() - 11 * 60 * 1000);
+
+  const p = await initiate();
+
+  assert.notStrictEqual(p.id, orphan.id);
+  assert.strictEqual(payments.get(orphan.id).status, 'FAILED');
+  assert.strictEqual(p.status, 'PENDING');
+});
+
+test('fresh INITIATED payment is returned, not duplicated', async () => {
+  const orphan = await fakePrisma.payment.create({
+    data: {
+      orderId: 'order-1', userEmail: ALICE.email, amount: 499,
+      currency: 'INR', provider: 'mock', status: 'INITIATED',
+    },
+  });
+
+  const p = await initiate();
+  assert.strictEqual(p.id, orphan.id);
+});
+
 test('provider createOrder failure marks payment FAILED and throws 502', async () => {
   providerBehaviour.createOrderError = new Error('provider down');
 

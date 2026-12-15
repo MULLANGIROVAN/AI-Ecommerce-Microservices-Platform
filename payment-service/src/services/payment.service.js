@@ -13,6 +13,12 @@ const PAYABLE_ORDER_STATUSES = new Set([
 // Payment statuses that still hold a live provider attempt.
 const ACTIVE_PAYMENT_STATUSES = new Set(['INITIATED', 'PENDING']);
 
+// An INITIATED row older than this never reached the provider (crash
+// between DB insert and provider call) — expire it so the order can be
+// paid again. PENDING rows have a providerOrderId and stay until
+// verify/webhook resolves them.
+const STALE_INITIATED_MS = 10 * 60 * 1000;
+
 // Statuses verify/webhook may transition FROM. FAILED is included so a
 // locally-failed payment can be reconciled to SUCCESS when the provider
 // later reports captured funds (async methods like UPI). SUCCESS,
@@ -105,7 +111,16 @@ const paymentService = {
       const active = await tx.payment.findFirst({
         where: { orderId, status: { in: [...ACTIVE_PAYMENT_STATUSES] } },
       });
-      if (active) return { existing: active };
+      if (active) {
+        const isStaleInitiated = active.status === 'INITIATED'
+          && (Date.now() - new Date(active.createdAt).getTime()) > STALE_INITIATED_MS;
+        if (!isStaleInitiated) return { existing: active };
+        // Expire the orphaned attempt, then fall through to create a new one.
+        await tx.payment.update({
+          where: { id: active.id },
+          data: { status: 'FAILED', failureReason: 'Payment initiation timed out' },
+        });
+      }
 
       const succeeded = await tx.payment.findFirst({
         where: { orderId, status: 'SUCCESS' },
