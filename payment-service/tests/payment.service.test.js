@@ -24,6 +24,11 @@ function matchesWhere(row, where) {
 }
 
 const fakePrisma = {
+  // Advisory-lock + transaction passthrough — the fake is single-threaded
+  // so the lock is a no-op; $transaction just runs the callback with the
+  // same fake client (tx === prisma).
+  $transaction: async (fn) => fn(fakePrisma),
+  $executeRaw: async () => 0,
   payment: {
     findUnique: async ({ where }) => {
       if (where.id) return payments.get(where.id) || null;

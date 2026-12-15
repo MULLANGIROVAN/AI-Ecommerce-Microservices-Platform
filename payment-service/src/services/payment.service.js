@@ -87,48 +87,57 @@ const paymentService = {
       throw new HttpError(502, 'Order has an invalid total amount');
     }
 
-    // One live payment attempt per order.
-    const active = await prisma.payment.findFirst({
-      where: { orderId, status: { in: [...ACTIVE_PAYMENT_STATUSES] } },
-    });
-    if (active) {
-      return toResponse(active, { simulated: provider.simulated });
-    }
-    const succeeded = await prisma.payment.findFirst({
-      where: { orderId, status: 'SUCCESS' },
-    });
-    if (succeeded) {
-      throw new HttpError(409, 'Order already has a successful payment');
-    }
-
     const currency = process.env.DEFAULT_CURRENCY || 'INR';
 
-    let payment;
-    try {
-      payment = await prisma.payment.create({
-        data: {
-          orderId,
-          userEmail,
-          amount,
-          currency,
-          paymentMethod: paymentMethod || null,
-          provider: provider.name,
-          status: 'INITIATED',
-          idempotencyKey: idempotencyKey || null,
-        },
+    // Serialize initiation per orderId with a Postgres advisory lock —
+    // the "one active payment" check and the INSERT must be atomic, or
+    // two concurrent requests could both create provider orders (double
+    // charge). Same pattern as order-service idempotency keys.
+    const outcome = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${orderId}, 0))`;
+
+      const active = await tx.payment.findFirst({
+        where: { orderId, status: { in: [...ACTIVE_PAYMENT_STATUSES] } },
       });
-    } catch (err) {
-      // Concurrent insert on idempotencyKey — return the winner's row.
-      if (idempotencyKey && err.code === 'P2002') {
-        const existing = await prisma.payment.findUnique({
-          where: { idempotencyKey },
-        });
-        if (existing) {
-          return toResponse(existing, { simulated: provider.simulated });
-        }
+      if (active) return { existing: active };
+
+      const succeeded = await tx.payment.findFirst({
+        where: { orderId, status: 'SUCCESS' },
+      });
+      if (succeeded) {
+        throw new HttpError(409, 'Order already has a successful payment');
       }
-      throw err;
+
+      try {
+        const created = await tx.payment.create({
+          data: {
+            orderId,
+            userEmail,
+            amount,
+            currency,
+            paymentMethod: paymentMethod || null,
+            provider: provider.name,
+            status: 'INITIATED',
+            idempotencyKey: idempotencyKey || null,
+          },
+        });
+        return { created };
+      } catch (err) {
+        // Concurrent insert on idempotencyKey — return the winner's row.
+        if (idempotencyKey && err.code === 'P2002') {
+          const existing = await tx.payment.findUnique({
+            where: { idempotencyKey },
+          });
+          if (existing) return { existing };
+        }
+        throw err;
+      }
+    });
+
+    if (outcome.existing) {
+      return toResponse(outcome.existing, { simulated: provider.simulated });
     }
+    let payment = outcome.created;
 
     // Ask the provider for a payable order. On failure mark the payment
     // FAILED so it doesn't linger as a phantom INITIATED record.
