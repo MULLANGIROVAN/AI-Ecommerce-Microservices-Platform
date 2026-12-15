@@ -57,6 +57,7 @@ const fakePrisma = {
         paymentMethod: null,
         failureReason: null,
         refundAmount: null,
+        refundedAmount: null,
         createdAt: new Date(),
         updatedAt: new Date(),
         ...data,

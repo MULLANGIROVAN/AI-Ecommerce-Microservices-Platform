@@ -66,6 +66,7 @@ const fakePrisma = {
         paymentMethod: null,
         failureReason: null,
         refundAmount: null,
+        refundedAmount: null,
         createdAt: new Date(),
         updatedAt: new Date(),
         ...data,
@@ -468,6 +469,31 @@ test('refund rejects amount above payment total', async () => {
   await assert.rejects(
     () => paymentService.requestRefund(p.id, ALICE, { amount: 9999 }),
     (e) => e.statusCode === 400
+  );
+});
+
+test('partial refunds accumulate and only fully refund at total', async () => {
+  const p = await initiate(); // amount 499
+  await paymentService.verifyPayment(p.id, ALICE);
+
+  const first = await paymentService.requestRefund(p.id, ALICE, { amount: 200 });
+  assert.strictEqual(first.status, 'SUCCESS'); // not fully refunded
+  assert.strictEqual(first.refundedAmount, 200);
+
+  // Cannot refund more than the remaining 299.
+  await assert.rejects(
+    () => paymentService.requestRefund(p.id, ALICE, { amount: 300 }),
+    (e) => e.statusCode === 400
+  );
+
+  const second = await paymentService.requestRefund(p.id, ALICE, { amount: 299 });
+  assert.strictEqual(second.status, 'REFUNDED');
+  assert.strictEqual(second.refundedAmount, 499);
+
+  // Fully refunded — no more refunds.
+  await assert.rejects(
+    () => paymentService.requestRefund(p.id, ALICE),
+    (e) => e.statusCode === 409
   );
 });
 

@@ -23,8 +23,10 @@ model Payment {
   status            String   @default("INITIATED")
   idempotencyKey    String?  @unique
   failureReason     String?
-  // Set while a refund is in flight / done; cleared never (audit trail).
-  refundAmount      Decimal? @db.Decimal(12, 2)
+  // Amount refunded so far (cumulative — partial refunds allowed).
+  refundedAmount  Decimal? @db.Decimal(12, 2)
+  // Amount of the most recent refund attempt (audit trail).
+  refundAmount    Decimal? @db.Decimal(12, 2)
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 

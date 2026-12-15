@@ -39,6 +39,7 @@ function toResponse(payment, { simulated = false } = {}) {
     status: payment.status,
     failureReason: payment.failureReason,
     refundAmount: payment.refundAmount != null ? Number(payment.refundAmount) : null,
+    refundedAmount: payment.refundedAmount != null ? Number(payment.refundedAmount) : null,
     createdAt: payment.createdAt,
     updatedAt: payment.updatedAt,
     simulated,
@@ -272,9 +273,12 @@ const paymentService = {
       throw new HttpError(409, 'Payment has no provider payment id to refund');
     }
 
-    const refundAmount = amount != null ? Number(amount) : Number(payment.amount);
+    // Cumulative refunds: only the un-refunded remainder may be claimed.
+    const alreadyRefunded = Number(payment.refundedAmount || 0);
+    const remaining = Number(payment.amount) - alreadyRefunded;
+    const refundAmount = amount != null ? Number(amount) : remaining;
     if (!Number.isFinite(refundAmount) || refundAmount <= 0
-        || refundAmount > Number(payment.amount)) {
+        || refundAmount > remaining + 0.001) {
       throw new HttpError(400, 'Invalid refund amount');
     }
 
@@ -300,9 +304,15 @@ const paymentService = {
       throw new HttpError(502, 'Refund provider unavailable');
     }
 
+    const totalRefunded = alreadyRefunded + refundAmount;
+    const fullyRefunded = totalRefunded >= Number(payment.amount) - 0.001;
+
     payment = await prisma.payment.update({
       where: { id: payment.id },
-      data: { status: 'REFUNDED' },
+      data: {
+        status: fullyRefunded ? 'REFUNDED' : 'SUCCESS',
+        refundedAmount: totalRefunded,
+      },
     });
 
     return toResponse(payment, { simulated: provider.simulated });
