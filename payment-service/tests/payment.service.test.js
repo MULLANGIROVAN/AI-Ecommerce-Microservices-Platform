@@ -1,0 +1,461 @@
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert');
+const crypto = require('crypto');
+
+// ---- In-memory Prisma stub (payments + webhook_events) ----
+const payments = new Map();
+const webhookEvents = new Map();
+let idCounter = 0;
+
+function matchesWhere(row, where) {
+  if (!where) return true;
+  for (const [key, cond] of Object.entries(where)) {
+    if (key === 'OR') {
+      if (!cond.some((sub) => matchesWhere(row, sub))) return false;
+      continue;
+    }
+    if (cond && typeof cond === 'object' && 'in' in cond) {
+      if (!cond.in.includes(row[key])) return false;
+      continue;
+    }
+    if (row[key] !== cond) return false;
+  }
+  return true;
+}
+
+const fakePrisma = {
+  payment: {
+    findUnique: async ({ where }) => {
+      if (where.id) return payments.get(where.id) || null;
+      if (where.idempotencyKey) {
+        for (const p of payments.values()) {
+          if (p.idempotencyKey === where.idempotencyKey) return p;
+        }
+      }
+      return null;
+    },
+    findFirst: async ({ where }) => {
+      for (const p of payments.values()) {
+        if (matchesWhere(p, where)) return p;
+      }
+      return null;
+    },
+    findMany: async ({ where } = {}) =>
+      [...payments.values()].filter((p) => matchesWhere(p, where)),
+    create: async ({ data }) => {
+      if (data.idempotencyKey) {
+        for (const p of payments.values()) {
+          if (p.idempotencyKey === data.idempotencyKey) {
+            const err = new Error('Unique constraint failed');
+            err.code = 'P2002';
+            throw err;
+          }
+        }
+      }
+      const row = {
+        id: `pay-${++idCounter}`,
+        providerOrderId: null,
+        providerPaymentId: null,
+        paymentMethod: null,
+        failureReason: null,
+        refundAmount: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...data,
+      };
+      payments.set(row.id, row);
+      return row;
+    },
+    update: async ({ where, data }) => {
+      const row = payments.get(where.id);
+      if (!row) throw new Error('not found');
+      Object.assign(row, data, { updatedAt: new Date() });
+      return row;
+    },
+    updateMany: async ({ where, data }) => {
+      let count = 0;
+      for (const p of payments.values()) {
+        if (matchesWhere(p, where)) {
+          Object.assign(p, data);
+          count++;
+        }
+      }
+      return { count };
+    },
+  },
+  webhookEvent: {
+    create: async ({ data }) => {
+      const key = `${data.provider}:${data.eventId}`;
+      if (webhookEvents.has(key)) {
+        const err = new Error('Unique constraint failed');
+        err.code = 'P2002';
+        throw err;
+      }
+      const row = { id: `evt-${webhookEvents.size + 1}`, processed: false, ...data };
+      webhookEvents.set(key, row);
+      return row;
+    },
+    updateMany: async ({ where, data }) => {
+      let count = 0;
+      for (const [key, row] of webhookEvents) {
+        if (matchesWhere(row, where)) {
+          Object.assign(row, data);
+          count++;
+        }
+      }
+      return { count };
+    },
+  },
+};
+
+// ---- Stub order.client (returns a configurable order) ----
+let mockOrder = {
+  id: 'order-1',
+  userEmail: 'alice@example.com',
+  status: 'PENDING',
+  totalAmount: 499.0,
+};
+let orderClientError = null;
+
+const orderClientPath = require.resolve('../src/services/order.client');
+require.cache[orderClientPath] = {
+  id: orderClientPath,
+  filename: orderClientPath,
+  loaded: true,
+  exports: {
+    getOrder: async (orderId, token) => {
+      if (orderClientError) throw orderClientError;
+      return { ...mockOrder, id: orderId };
+    },
+  },
+};
+
+// ---- Stub providers/index with a programmable fake provider ----
+let providerBehaviour = {
+  createOrderResult: { providerOrderId: 'prov_order_1' },
+  createOrderError: null,
+  fetchStatusResult: { status: 'SUCCESS', providerPaymentId: 'prov_pay_1' },
+  fetchStatusError: null,
+  refundError: null,
+};
+
+const fakeProvider = {
+  name: 'mock',
+  simulated: true,
+  createOrder: async () => {
+    if (providerBehaviour.createOrderError) throw providerBehaviour.createOrderError;
+    return providerBehaviour.createOrderResult;
+  },
+  fetchOrderStatus: async () => {
+    if (providerBehaviour.fetchStatusError) throw providerBehaviour.fetchStatusError;
+    return providerBehaviour.fetchStatusResult;
+  },
+  refund: async () => {
+    if (providerBehaviour.refundError) throw providerBehaviour.refundError;
+    return { refundId: 'rfnd_1' };
+  },
+  verifyWebhookSignature: (rawBody, signature) => signature === 'valid-sig',
+  extractWebhookEvent: (rawBody) => JSON.parse(rawBody.toString('utf8')),
+};
+
+const providersPath = require.resolve('../src/providers/index');
+require.cache[providersPath] = {
+  id: providersPath,
+  filename: providersPath,
+  loaded: true,
+  exports: { getProvider: () => fakeProvider },
+};
+
+// ---- Stub prisma BEFORE requiring the service ----
+const prismaPath = require.resolve('../src/config/prisma');
+require.cache[prismaPath] = {
+  id: prismaPath,
+  filename: prismaPath,
+  loaded: true,
+  exports: fakePrisma,
+};
+
+const paymentService = require('../src/services/payment.service');
+const HttpError = require('../src/errors/HttpError');
+
+const ALICE = { email: 'alice@example.com', role: 'USER' };
+const ADMIN = { email: 'admin@example.com', role: 'ADMIN' };
+const BOB = { email: 'bob@example.com', role: 'USER' };
+
+beforeEach(() => {
+  payments.clear();
+  webhookEvents.clear();
+  idCounter = 0;
+  orderClientError = null;
+  providerBehaviour = {
+    createOrderResult: { providerOrderId: 'prov_order_1' },
+    createOrderError: null,
+    fetchStatusResult: { status: 'SUCCESS', providerPaymentId: 'prov_pay_1' },
+    fetchStatusError: null,
+    refundError: null,
+  };
+  mockOrder = {
+    id: 'order-1',
+    userEmail: 'alice@example.com',
+    status: 'PENDING',
+    totalAmount: 499.0,
+  };
+});
+
+async function initiate(overrides = {}) {
+  return paymentService.initiatePayment({
+    userEmail: ALICE.email,
+    authToken: 'jwt',
+    orderId: 'order-1',
+    ...overrides,
+  });
+}
+
+// ---------- initiation ----------
+
+test('initiate creates PENDING payment with provider order id', async () => {
+  const p = await initiate({ paymentMethod: 'upi' });
+
+  assert.strictEqual(p.status, 'PENDING');
+  assert.strictEqual(p.providerOrderId, 'prov_order_1');
+  assert.strictEqual(p.amount, 499);
+  assert.strictEqual(p.userEmail, 'alice@example.com');
+  assert.strictEqual(p.simulated, true);
+});
+
+test('initiate rejects missing orderId', async () => {
+  await assert.rejects(() => initiate({ orderId: null }),
+    (e) => e.statusCode === 400);
+});
+
+test('initiate rejects order belonging to another user', async () => {
+  await assert.rejects(
+    () => paymentService.initiatePayment({
+      userEmail: BOB.email, authToken: 'jwt', orderId: 'order-1',
+    }),
+    (e) => e.statusCode === 403
+  );
+});
+
+test('initiate rejects non-payable order status', async () => {
+  mockOrder.status = 'DELIVERED';
+  await assert.rejects(() => initiate(), (e) => e.statusCode === 409);
+});
+
+test('initiate rejects invalid order total', async () => {
+  mockOrder.totalAmount = -5;
+  await assert.rejects(() => initiate(), (e) => e.statusCode === 502);
+});
+
+test('initiate returns existing payment for duplicate idempotency key', async () => {
+  const first = await initiate({ idempotencyKey: 'key-1' });
+  const second = await initiate({ idempotencyKey: 'key-1' });
+
+  assert.strictEqual(second.id, first.id);
+  assert.strictEqual(payments.size, 1);
+});
+
+test('initiate returns active payment instead of duplicating per order', async () => {
+  const first = await initiate();
+  const second = await initiate();
+
+  assert.strictEqual(second.id, first.id);
+  assert.strictEqual(payments.size, 1);
+});
+
+test('concurrent initiate with same key resolves to one payment', async () => {
+  // Simulate the P2002 race: first create wins, second hits unique violation
+  // then finds the winner's row.
+  const [a, b] = await Promise.all([
+    initiate({ idempotencyKey: 'race-1' }),
+    initiate({ idempotencyKey: 'race-1' }),
+  ]);
+
+  assert.strictEqual(a.id, b.id);
+});
+
+test('provider createOrder failure marks payment FAILED and throws 502', async () => {
+  providerBehaviour.createOrderError = new Error('provider down');
+
+  await assert.rejects(() => initiate(), (e) => e.statusCode === 502);
+
+  const only = [...payments.values()][0];
+  assert.strictEqual(only.status, 'FAILED');
+});
+
+// ---------- access control ----------
+
+test('getPayment denies other users, allows owner and admin', async () => {
+  const p = await initiate();
+
+  await assert.rejects(
+    () => paymentService.getPayment(p.id, BOB),
+    (e) => e.statusCode === 403
+  );
+  assert.strictEqual((await paymentService.getPayment(p.id, ALICE)).id, p.id);
+  assert.strictEqual((await paymentService.getPayment(p.id, ADMIN)).id, p.id);
+});
+
+test('getMyPayments returns only own payments', async () => {
+  await initiate();
+  mockOrder.userEmail = 'bob@example.com';
+  await paymentService.initiatePayment({
+    userEmail: BOB.email, authToken: 'jwt', orderId: 'order-2',
+  });
+
+  const alicePayments = await paymentService.getMyPayments(ALICE.email);
+  assert.strictEqual(alicePayments.length, 1);
+  assert.strictEqual(alicePayments[0].userEmail, 'alice@example.com');
+});
+
+// ---------- verify ----------
+
+test('verifyPayment marks SUCCESS from provider evidence', async () => {
+  const p = await initiate();
+  const verified = await paymentService.verifyPayment(p.id, ALICE);
+
+  assert.strictEqual(verified.status, 'SUCCESS');
+  assert.strictEqual(verified.providerPaymentId, 'prov_pay_1');
+});
+
+test('verifyPayment marks FAILED on provider failure', async () => {
+  providerBehaviour.fetchStatusResult = {
+    status: 'FAILED', providerPaymentId: 'prov_pay_x', failureReason: 'card declined',
+  };
+  const p = await initiate();
+  const verified = await paymentService.verifyPayment(p.id, ALICE);
+
+  assert.strictEqual(verified.status, 'FAILED');
+  assert.strictEqual(verified.failureReason, 'card declined');
+});
+
+test('verifyPayment keeps PENDING when provider outcome unknown', async () => {
+  providerBehaviour.fetchStatusResult = { status: 'PENDING' };
+  const p = await initiate();
+  const verified = await paymentService.verifyPayment(p.id, ALICE);
+
+  assert.strictEqual(verified.status, 'PENDING');
+});
+
+test('verifyPayment returns 502 on provider timeout, status unchanged', async () => {
+  providerBehaviour.fetchStatusError = new Error('timeout');
+  const p = await initiate();
+
+  await assert.rejects(
+    () => paymentService.verifyPayment(p.id, ALICE),
+    (e) => e.statusCode === 502
+  );
+  assert.strictEqual(payments.get(p.id).status, 'PENDING');
+});
+
+// ---------- refund ----------
+
+test('refund only allowed after SUCCESS', async () => {
+  const p = await initiate(); // PENDING
+  await assert.rejects(
+    () => paymentService.requestRefund(p.id, ALICE),
+    (e) => e.statusCode === 409
+  );
+});
+
+test('refund succeeds and marks REFUNDED', async () => {
+  const p = await initiate();
+  await paymentService.verifyPayment(p.id, ALICE); // -> SUCCESS
+
+  const refunded = await paymentService.requestRefund(p.id, ALICE);
+  assert.strictEqual(refunded.status, 'REFUNDED');
+  assert.strictEqual(refunded.refundAmount, 499);
+});
+
+test('duplicate refund is rejected', async () => {
+  const p = await initiate();
+  await paymentService.verifyPayment(p.id, ALICE);
+  await paymentService.requestRefund(p.id, ALICE);
+
+  await assert.rejects(
+    () => paymentService.requestRefund(p.id, ALICE),
+    (e) => e.statusCode === 409
+  );
+});
+
+test('refund reverts to SUCCESS when provider refund fails', async () => {
+  const p = await initiate();
+  await paymentService.verifyPayment(p.id, ALICE);
+  providerBehaviour.refundError = new Error('refund api down');
+
+  await assert.rejects(
+    () => paymentService.requestRefund(p.id, ALICE),
+    (e) => e.statusCode === 502
+  );
+  assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});
+
+test('refund rejects amount above payment total', async () => {
+  const p = await initiate();
+  await paymentService.verifyPayment(p.id, ALICE);
+
+  await assert.rejects(
+    () => paymentService.requestRefund(p.id, ALICE, { amount: 9999 }),
+    (e) => e.statusCode === 400
+  );
+});
+
+// ---------- webhook ----------
+
+function webhookBody(overrides = {}) {
+  return Buffer.from(JSON.stringify({
+    eventId: 'evt_1',
+    eventType: 'payment.success',
+    providerOrderId: 'prov_order_1',
+    providerPaymentId: 'prov_pay_1',
+    ...overrides,
+  }));
+}
+
+test('webhook rejects invalid signature', async () => {
+  await assert.rejects(
+    () => paymentService.handleWebhook(webhookBody(), 'bad-sig'),
+    (e) => e.statusCode === 401
+  );
+});
+
+test('webhook marks payment SUCCESS on valid signed event', async () => {
+  const p = await initiate();
+  const result = await paymentService.handleWebhook(webhookBody(), 'valid-sig');
+
+  assert.strictEqual(result.received, true);
+  assert.strictEqual(result.duplicate, false);
+  assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});
+
+test('duplicate webhook delivery is deduplicated', async () => {
+  await initiate();
+  await paymentService.handleWebhook(webhookBody(), 'valid-sig');
+  const second = await paymentService.handleWebhook(webhookBody(), 'valid-sig');
+
+  assert.strictEqual(second.duplicate, true);
+  assert.strictEqual(webhookEvents.size, 1);
+});
+
+test('webhook failure event marks payment FAILED', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(
+    webhookBody({ eventId: 'evt_2', eventType: 'payment.failed', failureReason: 'declined' }),
+    'valid-sig'
+  );
+
+  assert.strictEqual(payments.get(p.id).status, 'FAILED');
+  assert.strictEqual(payments.get(p.id).failureReason, 'declined');
+});
+
+test('webhook does not regress a SUCCESS payment', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(webhookBody(), 'valid-sig'); // SUCCESS
+  // Late failure event for the same order — must not overwrite SUCCESS.
+  await paymentService.handleWebhook(
+    webhookBody({ eventId: 'evt_late', eventType: 'payment.failed' }),
+    'valid-sig'
+  );
+
+  assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});

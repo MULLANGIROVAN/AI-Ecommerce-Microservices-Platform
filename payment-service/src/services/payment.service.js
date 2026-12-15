@@ -1,0 +1,334 @@
+const prisma = require('../config/prisma');
+const orderClient = require('./order.client');
+const { getProvider } = require('../providers');
+const HttpError = require('../errors/HttpError');
+
+// Order statuses in which a payment may be initiated or retried.
+const PAYABLE_ORDER_STATUSES = new Set([
+  'PENDING',
+  'PAYMENT_PENDING',
+  'PAYMENT_FAILED',
+]);
+
+// Payment statuses that still hold a live provider attempt.
+const ACTIVE_PAYMENT_STATUSES = new Set(['INITIATED', 'PENDING']);
+
+function toResponse(payment, { simulated = false } = {}) {
+  return {
+    id: payment.id,
+    orderId: payment.orderId,
+    userEmail: payment.userEmail,
+    amount: Number(payment.amount),
+    currency: payment.currency,
+    paymentMethod: payment.paymentMethod,
+    provider: payment.provider,
+    providerOrderId: payment.providerOrderId,
+    providerPaymentId: payment.providerPaymentId,
+    status: payment.status,
+    failureReason: payment.failureReason,
+    refundAmount: payment.refundAmount != null ? Number(payment.refundAmount) : null,
+    createdAt: payment.createdAt,
+    updatedAt: payment.updatedAt,
+    simulated,
+  };
+}
+
+function isAdmin(requester) {
+  return requester.role === 'ADMIN';
+}
+
+function assertOwnerOrAdmin(payment, requester) {
+  if (payment.userEmail !== requester.email && !isAdmin(requester)) {
+    throw new HttpError(403, 'You do not have access to this payment');
+  }
+}
+
+async function findPaymentOrThrow(id) {
+  const payment = await prisma.payment.findUnique({ where: { id } });
+  if (!payment) throw new HttpError(404, 'Payment not found');
+  return payment;
+}
+
+const paymentService = {
+  // POST /api/payments/initiate
+  // Amount and ownership are verified against Order Service — the client
+  // only supplies orderId (+ optional Idempotency-Key and paymentMethod).
+  async initiatePayment({ userEmail, role, authToken, orderId, paymentMethod, idempotencyKey }) {
+    if (!orderId) {
+      throw new HttpError(400, 'orderId is required');
+    }
+
+    const provider = getProvider();
+    const requester = { email: userEmail, role };
+
+    // Idempotent replay: same key returns the existing payment.
+    if (idempotencyKey) {
+      const existing = await prisma.payment.findUnique({
+        where: { idempotencyKey },
+      });
+      if (existing) {
+        assertOwnerOrAdmin(existing, requester);
+        return toResponse(existing, { simulated: provider.simulated });
+      }
+    }
+
+    // Fetch the order through order-service with the caller's JWT.
+    const order = await orderClient.getOrder(orderId, authToken);
+
+    if (order.userEmail !== userEmail) {
+      throw new HttpError(403, 'This order does not belong to you');
+    }
+    if (!PAYABLE_ORDER_STATUSES.has(order.status)) {
+      throw new HttpError(409, `Order cannot be paid in status: ${order.status}`);
+    }
+
+    const amount = Number(order.totalAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new HttpError(502, 'Order has an invalid total amount');
+    }
+
+    // One live payment attempt per order.
+    const active = await prisma.payment.findFirst({
+      where: { orderId, status: { in: [...ACTIVE_PAYMENT_STATUSES] } },
+    });
+    if (active) {
+      return toResponse(active, { simulated: provider.simulated });
+    }
+    const succeeded = await prisma.payment.findFirst({
+      where: { orderId, status: 'SUCCESS' },
+    });
+    if (succeeded) {
+      throw new HttpError(409, 'Order already has a successful payment');
+    }
+
+    const currency = process.env.DEFAULT_CURRENCY || 'INR';
+
+    let payment;
+    try {
+      payment = await prisma.payment.create({
+        data: {
+          orderId,
+          userEmail,
+          amount,
+          currency,
+          paymentMethod: paymentMethod || null,
+          provider: provider.name,
+          status: 'INITIATED',
+          idempotencyKey: idempotencyKey || null,
+        },
+      });
+    } catch (err) {
+      // Concurrent insert on idempotencyKey — return the winner's row.
+      if (idempotencyKey && err.code === 'P2002') {
+        const existing = await prisma.payment.findUnique({
+          where: { idempotencyKey },
+        });
+        if (existing) {
+          return toResponse(existing, { simulated: provider.simulated });
+        }
+      }
+      throw err;
+    }
+
+    // Ask the provider for a payable order. On failure mark the payment
+    // FAILED so it doesn't linger as a phantom INITIATED record.
+    try {
+      const { providerOrderId } = await provider.createOrder({
+        amount,
+        currency,
+        receipt: payment.id,
+      });
+      payment = await prisma.payment.update({
+        where: { id: payment.id },
+        data: { providerOrderId, status: 'PENDING' },
+      });
+    } catch (err) {
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: 'FAILED', failureReason: 'Provider order creation failed' },
+      });
+      throw new HttpError(502, 'Payment provider unavailable');
+    }
+
+    return toResponse(payment, { simulated: provider.simulated });
+  },
+
+  async getPayment(id, requester) {
+    const payment = await findPaymentOrThrow(id);
+    assertOwnerOrAdmin(payment, requester);
+    return toResponse(payment, { simulated: getProvider().simulated });
+  },
+
+  async getMyPayments(userEmail) {
+    const payments = await prisma.payment.findMany({
+      where: { userEmail },
+      orderBy: { createdAt: 'desc' },
+    });
+    const simulated = getProvider().simulated;
+    return payments.map((p) => toResponse(p, { simulated }));
+  },
+
+  // POST /api/payments/:id/verify — asks the PROVIDER for ground truth.
+  // Client-submitted "I paid" is never trusted.
+  async verifyPayment(id, requester) {
+    let payment = await findPaymentOrThrow(id);
+    assertOwnerOrAdmin(payment, requester);
+
+    if (!payment.providerOrderId) {
+      throw new HttpError(409, 'Payment has no provider order to verify');
+    }
+    if (payment.status === 'SUCCESS' || payment.status === 'REFUNDED') {
+      return toResponse(payment, { simulated: getProvider().simulated });
+    }
+
+    const provider = getProvider();
+    let result;
+    try {
+      result = await provider.fetchOrderStatus(payment.providerOrderId);
+    } catch (err) {
+      // Unknown outcome: leave status unchanged, surface as 502 so the
+      // client can retry later. Never guess SUCCESS.
+      throw new HttpError(502, 'Could not reach payment provider');
+    }
+
+    const updates = {};
+    if (result.status === 'SUCCESS') {
+      updates.status = 'SUCCESS';
+      updates.providerPaymentId = result.providerPaymentId || payment.providerPaymentId;
+      updates.failureReason = null;
+    } else if (result.status === 'FAILED') {
+      updates.status = 'FAILED';
+      updates.providerPaymentId = result.providerPaymentId || payment.providerPaymentId;
+      updates.failureReason = result.failureReason || 'Payment failed';
+    }
+    // PENDING/unknown -> no status change.
+
+    if (Object.keys(updates).length > 0) {
+      payment = await prisma.payment.update({
+        where: { id: payment.id },
+        data: updates,
+      });
+    }
+
+    return toResponse(payment, { simulated: provider.simulated });
+  },
+
+  // POST /api/payments/:id/refund — owner or admin, only after SUCCESS.
+  async requestRefund(id, requester, { amount } = {}) {
+    let payment = await findPaymentOrThrow(id);
+    assertOwnerOrAdmin(payment, requester);
+
+    if (payment.status !== 'SUCCESS') {
+      throw new HttpError(409, `Cannot refund payment in status: ${payment.status}`);
+    }
+    if (!payment.providerPaymentId) {
+      throw new HttpError(409, 'Payment has no provider payment id to refund');
+    }
+
+    const refundAmount = amount != null ? Number(amount) : Number(payment.amount);
+    if (!Number.isFinite(refundAmount) || refundAmount <= 0
+        || refundAmount > Number(payment.amount)) {
+      throw new HttpError(400, 'Invalid refund amount');
+    }
+
+    const provider = getProvider();
+
+    // Mark REFUND_PENDING first so a concurrent duplicate refund is rejected.
+    const claimed = await prisma.payment.updateMany({
+      where: { id: payment.id, status: 'SUCCESS' },
+      data: { status: 'REFUND_PENDING', refundAmount },
+    });
+    if (claimed.count === 0) {
+      throw new HttpError(409, 'Refund already in progress');
+    }
+
+    try {
+      await provider.refund(payment.providerPaymentId, refundAmount);
+    } catch (err) {
+      // Provider refund failed — revert so the user can retry.
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: 'SUCCESS', refundAmount: null },
+      });
+      throw new HttpError(502, 'Refund provider unavailable');
+    }
+
+    payment = await prisma.payment.update({
+      where: { id: payment.id },
+      data: { status: 'REFUNDED' },
+    });
+
+    return toResponse(payment, { simulated: provider.simulated });
+  },
+
+  // POST /api/payments/webhook — provider callback. Authenticated by
+  // signature, NOT by customer JWT. Idempotent via webhook_events.
+  async handleWebhook(rawBody, signature) {
+    const provider = getProvider();
+
+    if (!provider.verifyWebhookSignature(rawBody, signature)) {
+      throw new HttpError(401, 'Invalid webhook signature');
+    }
+
+    const event = provider.extractWebhookEvent(rawBody);
+    if (!event) {
+      throw new HttpError(400, 'Unrecognized webhook payload');
+    }
+
+    // Dedup: first delivery wins; replays are acked without reprocessing.
+    try {
+      await prisma.webhookEvent.create({
+        data: {
+          provider: provider.name,
+          eventId: event.eventId,
+          eventType: event.eventType,
+          payload: JSON.parse(rawBody.toString('utf8')),
+          processed: false,
+        },
+      });
+    } catch (err) {
+      if (err.code === 'P2002') {
+        return { received: true, duplicate: true };
+      }
+      throw err;
+    }
+
+    const lookupKeys = [
+      event.providerOrderId ? { providerOrderId: event.providerOrderId } : null,
+      event.providerPaymentId ? { providerPaymentId: event.providerPaymentId } : null,
+    ].filter(Boolean);
+
+    const payment = lookupKeys.length > 0
+      ? await prisma.payment.findFirst({ where: { OR: lookupKeys } })
+      : null;
+
+    if (payment) {
+      const updates = {};
+      if (event.eventType === 'payment.success'
+          && ACTIVE_PAYMENT_STATUSES.has(payment.status)) {
+        updates.status = 'SUCCESS';
+        updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
+        updates.failureReason = null;
+      } else if (event.eventType === 'payment.failed'
+          && !['SUCCESS', 'REFUNDED', 'REFUND_PENDING'].includes(payment.status)) {
+        updates.status = 'FAILED';
+        updates.providerPaymentId = event.providerPaymentId || payment.providerPaymentId;
+        updates.failureReason = event.failureReason || 'Payment failed';
+      }
+      // Otherwise: stale/out-of-order event — record but don't regress.
+
+      if (Object.keys(updates).length > 0) {
+        await prisma.payment.update({ where: { id: payment.id }, data: updates });
+      }
+    }
+
+    await prisma.webhookEvent.updateMany({
+      where: { provider: provider.name, eventId: event.eventId },
+      data: { processed: true },
+    });
+
+    return { received: true, duplicate: false };
+  },
+};
+
+module.exports = paymentService;
