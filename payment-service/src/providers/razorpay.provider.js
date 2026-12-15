@@ -110,7 +110,12 @@ const razorpayProvider = {
   // Razorpay webhook payload:
   // { event: 'payment.captured'|'payment.failed'|..., payload: { payment: { entity: {...} } } }
   extractWebhookEvent(rawBody) {
-    const body = JSON.parse(rawBody.toString('utf8'));
+    let body;
+    try {
+      body = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      return null;
+    }
     const entity = body?.payload?.payment?.entity;
     if (!entity) return null;
 

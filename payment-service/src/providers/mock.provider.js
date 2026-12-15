@@ -69,7 +69,12 @@ const mockProvider = {
   },
 
   extractWebhookEvent(rawBody) {
-    const body = JSON.parse(rawBody.toString('utf8'));
+    let body;
+    try {
+      body = JSON.parse(rawBody.toString('utf8'));
+    } catch {
+      return null;
+    }
     const eventType = body.eventType === 'payment.failed'
       ? 'payment.failed'
       : body.eventType === 'payment.success'
