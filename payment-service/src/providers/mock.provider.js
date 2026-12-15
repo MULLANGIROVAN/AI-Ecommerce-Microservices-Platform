@@ -7,7 +7,10 @@ const { randomUUID } = require('crypto');
 // Behaviour:
 //  - createOrder  -> fake providerOrderId, order is instantly "paid"
 //    (simulates a successful checkout for local dev/testing).
-//  - fetchOrderStatus -> SUCCESS with a deterministic mock payment id.
+//  - fetchOrderStatus -> outcome controlled by MOCK_PAYMENT_OUTCOME env:
+//    'success' (default) -> SUCCESS, 'failed' -> FAILED,
+//    'pending' -> PENDING (payment never completes, for testing timeouts).
+//    The literal marker '_fail' in the providerOrderId also forces FAILED.
 //  - refund      -> instant success.
 //  - webhooks    -> same HMAC scheme as Razorpay but with
 //    PAYMENT_WEBHOOK_SECRET; accepts a simple event shape:
@@ -36,14 +39,16 @@ const mockProvider = {
 
   async fetchOrderStatus(providerOrderId) {
     await simulateLatency();
-    // Simulated checkout always succeeds unless the order id contains
-    // the literal marker '_fail' (used by tests).
-    if (providerOrderId.includes('_fail')) {
+    const outcome = (process.env.MOCK_PAYMENT_OUTCOME || 'success').toLowerCase();
+    if (providerOrderId.includes('_fail') || outcome === 'failed') {
       return {
         status: 'FAILED',
         providerPaymentId: mockPaymentId(providerOrderId),
         failureReason: 'Simulated payment failure',
       };
+    }
+    if (outcome === 'pending') {
+      return { status: 'PENDING' };
     }
     return {
       status: 'SUCCESS',
