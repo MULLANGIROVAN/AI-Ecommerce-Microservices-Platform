@@ -1,0 +1,8 @@
+{% extends "base.html.j2" %}
+{% block content %}
+<h3>Payment Successful</h3>
+<p>Hi {{ customer_name or user_email }},</p>
+<p>Your payment for order <strong>#{{ order_id }}</strong> was successful.</p>
+{% if amount %}<p><strong>Amount paid:</strong> {{ currency or 'INR' }} {{ amount }}</p>{% endif %}
+{% if payment_id %}<p>Payment reference: {{ payment_id }}</p>{% endif %}
+{% endblock %}
