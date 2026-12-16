@@ -33,6 +33,9 @@ def get_current_user(
             credentials.credentials,
             settings.jwt_secret,
             algorithms=JWT_ALGORITHMS,
+            # Require exp+sub — PyJWT only validates exp if present, so a
+            # token without it would otherwise never expire.
+            options={"require": ["exp", "sub"]},
         )
     except jwt.ExpiredSignatureError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Token expired")

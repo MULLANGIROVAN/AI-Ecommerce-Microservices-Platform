@@ -13,6 +13,7 @@ from tests.conftest import (
     ALICE,
     BOB,
     INTERNAL_TOKEN,
+    JWT_SECRET,
     auth,
     internal_headers,
     send_payload,
@@ -137,9 +138,16 @@ def test_get_notification_owner_admin_and_forbidden(client):
 
 
 def test_invalid_jwt_rejected(client):
-    bad = jwt.encode({"sub": ALICE, "role": "USER"}, "wrong-secret", algorithm="HS256")
+    bad = jwt.encode(
+        {"sub": ALICE, "role": "USER", "exp": 9999999999}, "wrong-secret", algorithm="HS256"
+    )
     assert client.get(f"{BASE}/my-notifications", headers={"Authorization": f"Bearer {bad}"}).status_code == 401
     assert client.get(f"{BASE}/my-notifications", headers={"Authorization": "Bearer garbage"}).status_code == 401
+    # Token without exp must be rejected (audit L1).
+    import time
+
+    no_exp = jwt.encode({"sub": ALICE, "role": "USER"}, JWT_SECRET, algorithm="HS256")
+    assert client.get(f"{BASE}/my-notifications", headers={"Authorization": f"Bearer {no_exp}"}).status_code == 401
 
 
 def test_retry_only_failed_or_pending(client, provider):

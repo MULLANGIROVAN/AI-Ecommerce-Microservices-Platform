@@ -70,7 +70,13 @@ def client(db_session, provider):
 
 
 def token(email=ALICE, role="USER", secret=JWT_SECRET):
-    return jwt.encode({"sub": email, "role": role}, secret, algorithm="HS256")
+    import time
+
+    return jwt.encode(
+        {"sub": email, "role": role, "exp": int(time.time()) + 3600},
+        secret,
+        algorithm="HS256",
+    )
 
 
 def auth(email=ALICE, role="USER"):
