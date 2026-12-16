@@ -34,7 +34,10 @@ async def lifespan(app: FastAPI):
         yield
     finally:
         stop_event.set()
-        for t in tasks:
+        # Give tasks a moment to finish cleanly — eureka_loop deregisters
+        # on stop_event; cancelling immediately could interrupt that call.
+        done, pending = await asyncio.wait(tasks, timeout=5)
+        for t in pending:
             t.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
