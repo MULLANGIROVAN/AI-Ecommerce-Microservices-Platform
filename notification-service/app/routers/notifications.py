@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -37,9 +37,10 @@ async def health():
     return {"status": "UP", "service": "notification-service"}
 
 
-@router.post("/send", response_model=SendNotificationResponse, status_code=201)
+@router.post("/send", response_model=SendNotificationResponse)
 async def send(
     req: SendNotificationRequest,
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(require_internal_token),
     provider: EmailProvider = Depends(get_provider),
@@ -47,6 +48,7 @@ async def send(
     """Internal endpoint for order/payment services — service-to-service
     auth via X-Internal-Token, NOT a public endpoint."""
     notification, duplicate = await create_notification(db, provider, req)
+    response.status_code = 200 if duplicate else 201
     return SendNotificationResponse(
         id=notification.id,
         status=notification.status,

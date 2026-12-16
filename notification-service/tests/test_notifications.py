@@ -72,6 +72,8 @@ def test_duplicate_event_returns_existing(client, provider):
     payload = send_payload()
     r1 = client.post(f"{BASE}/send", headers=internal_headers(), json=payload)
     r2 = client.post(f"{BASE}/send", headers=internal_headers(), json=payload)
+    assert r1.status_code == 201
+    assert r2.status_code == 200  # duplicate -> 200, not 201
     assert r1.json()["id"] == r2.json()["id"]
     assert r2.json()["duplicate"] is True
     assert len(provider.sent) == 1  # no second email
