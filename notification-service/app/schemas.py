@@ -49,6 +49,16 @@ class SendNotificationRequest(BaseModel):
             raise ValueError("must not contain control characters")
         return v
 
+    @field_validator("context")
+    @classmethod
+    def _context_size_cap(cls, v: dict[str, Any]) -> dict[str, Any]:
+        # Context is persisted as JSON — cap it so a caller can't bloat rows.
+        import json
+
+        if len(json.dumps(v, default=str)) > 4096:
+            raise ValueError("context payload too large (max 4KB)")
+        return v
+
 
 class SendNotificationResponse(BaseModel):
     id: uuid.UUID

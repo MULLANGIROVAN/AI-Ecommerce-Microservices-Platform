@@ -18,6 +18,9 @@ COPY requirements.txt ./
 USER appuser
 EXPOSE 8086
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD python -c "import urllib.request;urllib.request.urlopen('http://localhost:8086/api/notifications/health', timeout=4)"
+
 # Schema is created at startup (Base.metadata.create_all). For production,
 # switch to Alembic migrations and run `alembic upgrade head` here instead.
 # Requires env vars at runtime — see .env.example (DATABASE_URL, JWT_SECRET,
