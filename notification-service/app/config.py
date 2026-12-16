@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # Retry policy for failed sends.
     max_retry_count: int = 3
     retry_interval_seconds: int = 60
+    # A row stuck in PROCESSING longer than this is assumed crashed mid-send
+    # and reclaimed back to FAILED by the worker.
+    processing_timeout_seconds: int = 300
 
     # Eureka registration.
     eureka_host: str = "localhost"

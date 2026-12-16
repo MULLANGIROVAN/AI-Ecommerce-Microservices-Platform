@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 import jwt
@@ -148,6 +149,84 @@ def test_retry_only_failed_or_pending(client, provider):
     res = client.post(f"{BASE}/{nid}/retry", headers=auth())
     assert res.json()["status"] == "SENT"
     assert len(provider.sent) == 1
+
+
+def test_concurrent_retries_send_only_once(client, provider, db_session):
+    """M1: two actors retrying the same FAILED row must not double-send."""
+    import asyncio
+
+    provider.fail_next = 1
+    res = client.post(f"{BASE}/send", headers=internal_headers(), json=send_payload())
+    nid = res.json()["id"]
+    n = db_session.get(Notification, uuid.UUID(nid))
+    assert n.status == NotificationStatus.FAILED
+
+    # Simulate worker + manual retry racing on the same row.
+    row_a = db_session.get(Notification, n.id)
+    row_b = db_session.get(Notification, n.id)
+    asyncio.run(_race_retry(db_session, provider, row_a, row_b))
+    assert len(provider.sent) == 1  # only one actual send succeeded
+
+
+async def _race_retry(db, provider, a, b):
+    from app.services.notifications import retry_notification
+
+    await asyncio.gather(
+        retry_notification(db, provider, a),
+        retry_notification(db, provider, b),
+    )
+
+
+def test_stale_processing_reclaimed_by_worker(client, provider, db_session):
+    """H2: a row stuck in PROCESSING past the timeout returns to FAILED."""
+    import asyncio
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import NotificationChannel, NotificationType
+    from app.services.notifications import process_pending_retries
+
+    stale = Notification(
+        user_email=ALICE,
+        notification_type=NotificationType.ORDER_CONFIRMATION,
+        channel=NotificationChannel.EMAIL,
+        subject="s",
+        message="m",
+        status=NotificationStatus.PROCESSING,
+        retry_count=1,
+        dedup_key=uuid.uuid4().hex + uuid.uuid4().hex,
+        updated_at=datetime.now(timezone.utc) - timedelta(hours=1),
+    )
+    db_session.add(stale)
+    db_session.commit()
+
+    asyncio.run(process_pending_retries(db_session, provider))
+    db_session.expire_all()
+    row = db_session.get(Notification, stale.id)
+    # Reclaimed -> retried -> SENT by the fake provider.
+    assert row.status == NotificationStatus.SENT
+    assert len(provider.sent) == 1
+
+
+def test_non_email_channel_is_terminal(client, provider, db_session):
+    """H1: SMS/PUSH notifications fail permanently — worker must not retry."""
+    import asyncio
+    from app.models import NotificationChannel
+    from app.services.notifications import process_pending_retries
+
+    res = client.post(
+        f"{BASE}/send",
+        headers=internal_headers(),
+        json=send_payload(channel="SMS"),
+    )
+    assert res.status_code == 201
+    nid = res.json()["id"]
+
+    for _ in range(3):
+        asyncio.run(process_pending_retries(db_session, provider))
+    db_session.expire_all()
+    row = db_session.get(Notification, uuid.UUID(nid))
+    assert row.status == NotificationStatus.FAILED
+    assert row.retry_count >= 3  # at cap -> worker query excludes it
 
 
 def test_database_failure_returns_500_without_leak(client, db_session, provider):

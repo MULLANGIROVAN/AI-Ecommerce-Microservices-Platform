@@ -1,10 +1,11 @@
 import hashlib
 import logging
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -91,20 +92,51 @@ def _plain_text(html: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+def _claim_for_processing(db: Session, notification: Notification) -> bool:
+    """Atomically transition PENDING/FAILED -> PROCESSING and count the
+    attempt. Returns False if another worker already claimed it — this is
+    what prevents duplicate sends across the retry worker, manual /retry,
+    and multiple service instances."""
+    result = db.execute(
+        update(Notification)
+        .where(
+            Notification.id == notification.id,
+            Notification.status.in_(
+                [NotificationStatus.PENDING, NotificationStatus.FAILED]
+            ),
+        )
+        .values(
+            status=NotificationStatus.PROCESSING,
+            retry_count=Notification.retry_count + 1,
+        )
+    )
+    db.commit()
+    if result.rowcount == 0:
+        db.refresh(notification)
+        return False
+    db.refresh(notification)
+    return True
+
+
 async def send_notification(
     db: Session, provider: EmailProvider, notification: Notification
 ) -> Notification:
-    """Attempt delivery once. Updates status/retryCount/errorMessage.
-    Returns the refreshed notification."""
+    """Claim the notification, attempt delivery once, record the outcome.
+    Returns the refreshed notification. Only one caller can win the claim,
+    so concurrent retries cannot double-send."""
     if notification.channel != NotificationChannel.EMAIL:
+        # Terminal failure — set retry_count to the cap so the worker stops
+        # picking this row up (permanent failures must not retry forever).
         notification.status = NotificationStatus.FAILED
-        notification.error_message = f"Channel {notification.channel.value} not supported yet"
+        notification.retry_count = settings.max_retry_count
+        notification.error_message = (
+            f"Channel {notification.channel.value} not supported yet"
+        )
         db.commit()
         return notification
 
-    notification.status = NotificationStatus.PROCESSING
-    notification.retry_count += 1
-    db.commit()
+    if not _claim_for_processing(db, notification):
+        return notification
 
     try:
         html = _jinja.get_template(
@@ -181,16 +213,50 @@ async def retry_notification(
         return notification
     if notification.retry_count >= settings.max_retry_count:
         notification.status = NotificationStatus.FAILED
-        notification.error_message = (
-            notification.error_message or ""
-        ) + f" | max retries ({settings.max_retry_count}) reached"
+        marker = f"max retries ({settings.max_retry_count}) reached"
+        # Append once — repeated manual retries must not grow the column.
+        if marker not in (notification.error_message or ""):
+            notification.error_message = (
+                (notification.error_message + " | " if notification.error_message else "")
+                + marker
+            )
         db.commit()
         return notification
     return await send_notification(db, provider, notification)
 
 
+def _as_utc_ts(value: datetime) -> float:
+    # sqlite returns naive datetimes; treat them as UTC.
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.timestamp()
+
+
+def reclaim_stale_processing(db: Session) -> int:
+    """Rows stuck in PROCESSING past the timeout were crashed mid-send —
+    move them back to FAILED so the retry path picks them up."""
+    cutoff = utcnow().timestamp() - settings.processing_timeout_seconds
+    rows = [
+        n
+        for n in db.execute(
+            select(Notification).where(
+                Notification.status == NotificationStatus.PROCESSING
+            )
+        ).scalars().all()
+        if _as_utc_ts(n.updated_at) < cutoff
+    ]
+    for n in rows:
+        n.status = NotificationStatus.FAILED
+        n.error_message = "Processing timed out — reclaimed by worker"
+    if rows:
+        db.commit()
+    return len(rows)
+
+
 async def process_pending_retries(db: Session, provider: EmailProvider) -> int:
-    """Worker pass: retry FAILED notifications under the cap."""
+    """Worker pass: reclaim stale PROCESSING rows, then retry FAILED
+    notifications under the cap."""
+    reclaim_stale_processing(db)
     rows = db.execute(
         select(Notification).where(
             Notification.status == NotificationStatus.FAILED,
