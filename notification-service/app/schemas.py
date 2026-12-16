@@ -1,8 +1,9 @@
+import re
 import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import NotificationChannel, NotificationStatus, NotificationType
 
@@ -38,6 +39,15 @@ class SendNotificationRequest(BaseModel):
     # Free-form context used to render the template (amount, items, tracking
     # number, failure reason, etc.). Missing keys fall back to placeholders.
     context: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("order_id", "payment_id")
+    @classmethod
+    def _no_control_chars(cls, v: str | None) -> str | None:
+        # These values are interpolated into the email Subject header —
+        # CR/LF would allow header injection.
+        if v is not None and re.search(r"[\r\n\x00-\x1f\x7f]", v):
+            raise ValueError("must not contain control characters")
+        return v
 
 
 class SendNotificationResponse(BaseModel):
