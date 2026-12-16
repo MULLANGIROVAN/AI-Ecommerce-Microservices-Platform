@@ -1,6 +1,9 @@
+import hashlib
 import logging
 import smtplib
 from email.message import EmailMessage
+from email.utils import format_datetime
+import datetime
 
 import aiosmtplib
 
@@ -17,18 +20,28 @@ class EmailProvider:
     name = "base"
     simulated = False
 
-    async def send(self, to: str, subject: str, html: str, text: str) -> str:
+    async def send(
+        self, to: str, subject: str, html: str, text: str, message_id: str | None = None
+    ) -> str:
         raise NotImplementedError
 
 
 class SmtpProvider(EmailProvider):
     name = "smtp"
 
-    async def send(self, to: str, subject: str, html: str, text: str) -> str:
+    async def send(
+        self, to: str, subject: str, html: str, text: str, message_id: str | None = None
+    ) -> str:
         message = EmailMessage()
         message["From"] = f"{settings.email_from_name} <{settings.email_from}>"
         message["To"] = to
         message["Subject"] = subject
+        # Deterministic Message-ID lets downstream systems dedup if a retry
+        # delivers the same notification twice (at-least-once semantics).
+        if message_id:
+            message["Message-ID"] = f"<{message_id}@notification-service>"
+        else:
+            message["Date"] = format_datetime(datetime.datetime.now(datetime.timezone.utc))
         message.set_content(text)
         message.add_alternative(html, subtype="html")
 
@@ -55,7 +68,9 @@ class ConsoleProvider(EmailProvider):
     name = "console"
     simulated = True
 
-    async def send(self, to: str, subject: str, html: str, text: str) -> str:
+    async def send(
+        self, to: str, subject: str, html: str, text: str, message_id: str | None = None
+    ) -> str:
         logger.info(
             "[console-email] to=%s subject=%s\n%s", to, subject, text
         )

@@ -33,7 +33,7 @@ class FakeProvider(EmailProvider):
         self.sent = []
         self.fail_next = 0
 
-    async def send(self, to, subject, html, text):
+    async def send(self, to, subject, html, text, message_id=None):
         if self.fail_next > 0:
             self.fail_next -= 1
             raise EmailSendError("provider timeout")

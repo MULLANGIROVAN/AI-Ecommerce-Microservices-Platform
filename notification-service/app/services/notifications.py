@@ -153,6 +153,7 @@ async def send_notification(
             subject=notification.subject,
             html=html,
             text=_plain_text(html),
+            message_id=str(notification.id),
         )
         notification.status = NotificationStatus.SENT
         notification.sent_at = utcnow()
