@@ -3,8 +3,9 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app import models  # noqa: F401 — registers tables on Base.metadata
 from app.config import settings
@@ -40,6 +41,47 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Notification Service", lifespan=lifespan)
 app.include_router(router)
+
+_ERROR_LABELS = {
+    400: "Bad Request",
+    401: "Unauthorized",
+    403: "Forbidden",
+    404: "Not Found",
+    409: "Conflict",
+    422: "Validation Failed",
+    429: "Too Many Requests",
+}
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    """Uniform error shape matching the other services:
+    {status, error, message} — never FastAPI's default {detail}."""
+    detail = exc.detail if isinstance(exc.detail, str) else "Request failed"
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "status": exc.status_code,
+            "error": _ERROR_LABELS.get(exc.status_code, "Error"),
+            "message": detail,
+        },
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    errors = {
+        ".".join(str(loc) for loc in e["loc"]): e["msg"] for e in exc.errors()
+    }
+    return JSONResponse(
+        status_code=422,
+        content={
+            "status": 422,
+            "error": "Validation Failed",
+            "message": "Invalid request",
+            "details": errors,
+        },
+    )
 
 
 @app.exception_handler(Exception)
