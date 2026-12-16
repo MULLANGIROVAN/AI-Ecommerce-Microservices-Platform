@@ -62,7 +62,9 @@ async def my_notifications(
     db: Session = Depends(get_db),
     user: CurrentUser = Depends(get_current_user),
 ):
-    base = select(Notification).where(Notification.user_email == user.email)
+    base = select(Notification).where(
+        Notification.user_email == user.email.lower()
+    )
     total = db.execute(
         select(func.count()).select_from(base.subquery())
     ).scalar_one()

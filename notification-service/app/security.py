@@ -77,5 +77,7 @@ def get_notification_or_404(
 
 
 def assert_owner_or_admin(notification: Notification, user: CurrentUser) -> None:
-    if notification.user_email != user.email and user.role != "ADMIN":
+    # Emails are stored lowercase; compare case-insensitively so a JWT sub
+    # with different casing doesn't produce a false 403.
+    if notification.user_email.lower() != user.email.lower() and user.role != "ADMIN":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have access to this notification")

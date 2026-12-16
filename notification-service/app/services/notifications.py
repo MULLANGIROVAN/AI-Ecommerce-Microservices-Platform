@@ -182,7 +182,7 @@ async def create_notification(
     message = _plain_text(html)[:2000]
 
     notification = Notification(
-        user_email=str(req.user_email),
+        user_email=str(req.user_email).lower(),
         order_id=req.order_id,
         payment_id=req.payment_id,
         notification_type=req.notification_type,
