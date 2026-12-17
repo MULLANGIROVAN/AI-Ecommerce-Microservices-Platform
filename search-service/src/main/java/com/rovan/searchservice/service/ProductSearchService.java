@@ -13,6 +13,7 @@ public class ProductSearchService {
 
     private static final Set<String> SORT_FIELDS = Set.of("relevance", "price", "name", "newest");
     private static final Set<String> SORT_DIRECTIONS = Set.of("asc", "desc");
+    private static final long MAX_RESULT_WINDOW = 10000;
 
     private final ProductIndexRepository indexRepository;
 
@@ -52,6 +53,12 @@ public class ProductSearchService {
         }
         if (size < 1 || size > 100) {
             throw new IllegalArgumentException("size must be between 1 and 100");
+        }
+        // Elasticsearch index.max_result_window (default 10000) caps from+size;
+        // beyond it ES errors — reject as a client error instead of a 503.
+        if ((long) page * size + size > MAX_RESULT_WINDOW) {
+            throw new IllegalArgumentException(
+                    "page is too deep: page*size must not exceed " + MAX_RESULT_WINDOW);
         }
         if (minPrice != null && minPrice < 0) {
             throw new IllegalArgumentException("minPrice must be >= 0");

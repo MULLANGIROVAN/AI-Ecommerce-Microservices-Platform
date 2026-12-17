@@ -98,6 +98,15 @@ class ProductSearchServiceTest {
     }
 
     @Test
+    void rejectsPaginationBeyondResultWindow() {
+        // from+size must stay within ES max_result_window (10000).
+        assertThrows(IllegalArgumentException.class,
+                () -> service.search(null, null, null, null, null, null, null, 101, 100));
+        // Boundary: page 99 * 100 + 100 = 10000 — still allowed.
+        service.search(null, null, null, null, null, null, null, 99, 100);
+    }
+
+    @Test
     void rejectsInvertedPriceRange() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.search(null, null, 500.0, 100.0, null, null, null, 0, 10));
