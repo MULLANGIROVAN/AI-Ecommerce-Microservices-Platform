@@ -69,23 +69,33 @@ public class ProductIndexRepository {
         if (exists) {
             return;
         }
-        client.indices().create(CreateIndexRequest.of(c -> c
-                .index(INDEX_NAME)
-                .settings(s -> s
-                        .numberOfShards("1")
-                        .numberOfReplicas("0"))
-                .mappings(m -> m.properties(Map.of(
-                        "id", Property.of(p -> p.long_(l -> l)),
-                        "name", Property.of(p -> p.text(t -> t
-                                .fields(Map.of("keyword", Property.of(k -> k
-                                        .keyword(kw -> kw.ignoreAbove(256))))))),
-                        "description", Property.of(p -> p.text(t -> t)),
-                        "price", Property.of(p -> p.double_(d -> d)),
-                        "category", Property.of(p -> p.keyword(k -> k)),
-                        "imageUrl", Property.of(p -> p.keyword(k -> k.index(false))),
-                        "stockQuantity", Property.of(p -> p.integer(i -> i))
-                )))
-        ));
+        try {
+            client.indices().create(CreateIndexRequest.of(c -> c
+                    .index(INDEX_NAME)
+                    .settings(s -> s
+                            .numberOfShards("1")
+                            .numberOfReplicas("0"))
+                    .mappings(m -> m.properties(Map.of(
+                            "id", Property.of(p -> p.long_(l -> l)),
+                            "name", Property.of(p -> p.text(t -> t
+                                    .fields(Map.of("keyword", Property.of(k -> k
+                                            .keyword(kw -> kw.ignoreAbove(256))))))),
+                            "description", Property.of(p -> p.text(t -> t)),
+                            "price", Property.of(p -> p.double_(d -> d)),
+                            "category", Property.of(p -> p.keyword(k -> k)),
+                            "imageUrl", Property.of(p -> p.keyword(k -> k.index(false))),
+                            "stockQuantity", Property.of(p -> p.integer(i -> i))
+                    )))));
+        } catch (ElasticsearchException e) {
+            // Another instance may have created the index concurrently —
+            // resource_already_exists is the desired end state.
+            if (e.status() == 400 && e.getMessage() != null
+                    && e.getMessage().contains("resource_already_exists_exception")) {
+                log.info("Index '{}' was created concurrently", INDEX_NAME);
+                return;
+            }
+            throw e;
+        }
     }
 
     public boolean ping() {
@@ -225,9 +235,15 @@ public class ProductIndexRepository {
                         return n.field("price");
                     }))));
         }
-        if (Boolean.TRUE.equals(c.inStock())) {
-            filters.add(Query.of(q -> q.range(r -> r
-                    .number(n -> n.gt(0.0).field("stockQuantity")))));
+        if (c.inStock() != null) {
+            Query inStockQuery = Query.of(q -> q.range(r -> r
+                    .number(n -> n.gt(0.0).field("stockQuantity"))));
+            if (Boolean.TRUE.equals(c.inStock())) {
+                filters.add(inStockQuery);
+            } else {
+                // must_not gt 0 also matches docs where stockQuantity is absent.
+                filters.add(Query.of(q -> q.bool(b -> b.mustNot(inStockQuery))));
+            }
         }
 
         if (filters.isEmpty()) {
