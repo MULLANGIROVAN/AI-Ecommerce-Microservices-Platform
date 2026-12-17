@@ -26,6 +26,8 @@ public class JwtService {
     public Claims extractClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())
+                .require("exp", java.util.Date.class)
+                .require("sub", String.class)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
