@@ -1,5 +1,8 @@
 package com.rovan.searchservice.service;
 
+import jakarta.annotation.PreDestroy;
+
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,6 +25,7 @@ public class ProductClient {
     private static final Logger log = LoggerFactory.getLogger(ProductClient.class);
 
     private final RestClient restClient;
+    private final CloseableHttpClient httpClient;
     private final SearchProperties properties;
 
     public ProductClient(SearchProperties properties) {
@@ -35,15 +39,24 @@ public class ProductClient {
                         .setResponseTimeout(
                                 org.apache.hc.core5.util.Timeout.ofMilliseconds(properties.readTimeoutMs()))
                         .build();
+        this.httpClient = HttpClients.custom()
+                .setDefaultRequestConfig(requestConfig)
+                .build();
         HttpComponentsClientHttpRequestFactory factory =
-                new HttpComponentsClientHttpRequestFactory(
-                        HttpClients.custom()
-                                .setDefaultRequestConfig(requestConfig)
-                                .build());
+                new HttpComponentsClientHttpRequestFactory(this.httpClient);
         this.restClient = RestClient.builder()
                 .baseUrl(properties.productServiceUrl())
                 .requestFactory(factory)
                 .build();
+    }
+
+    @PreDestroy
+    public void shutdown() {
+        try {
+            httpClient.close();
+        } catch (java.io.IOException e) {
+            log.warn("Failed to close Product Service HTTP client: {}", e.getMessage());
+        }
     }
 
     public ProductPageDto fetchPage(int page, int size) {

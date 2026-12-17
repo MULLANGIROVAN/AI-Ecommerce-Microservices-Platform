@@ -18,7 +18,7 @@ public class ElasticsearchConfig {
         this.properties = properties;
     }
 
-    @Bean
+    @Bean(destroyMethod = "close")
     public RestClient elasticsearchRestClient() {
         String url = properties.elasticsearchUrl();
         RestClientBuilder builder = RestClient.builder(HttpHost.create(url));
