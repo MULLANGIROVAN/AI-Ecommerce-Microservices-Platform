@@ -2,6 +2,7 @@ package com.rovan.searchservice.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.lenient;
@@ -24,6 +25,10 @@ import com.rovan.searchservice.config.SearchProperties;
 import com.rovan.searchservice.dto.ProductDocument;
 import com.rovan.searchservice.dto.ProductPageDto;
 import com.rovan.searchservice.exception.SearchUnavailableException;
+import com.rovan.searchservice.exception.SyncInProgressException;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 @ExtendWith(MockitoExtension.class)
 class ProductSyncServiceTest {
@@ -130,6 +135,28 @@ class ProductSyncServiceTest {
         when(productClient.fetchPage(0, 100))
                 .thenThrow(new SearchUnavailableException("down", new RuntimeException()));
         assertThrows(SearchUnavailableException.class, () -> service.syncAll());
+    }
+
+    @Test
+    void concurrentSyncIsRejected() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(productClient.fetchPage(0, 100)).thenAnswer(inv -> {
+            entered.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return page(List.of(), 0, 0, 0);
+        });
+        when(indexRepository.listIdsSafe()).thenReturn(Set.of());
+
+        Thread first = new Thread(() -> service.syncAll());
+        first.start();
+        assertTrue(entered.await(5, TimeUnit.SECONDS));
+
+        // Second sync while the first holds the lock must be rejected.
+        assertThrows(SyncInProgressException.class, () -> service.syncAll());
+
+        release.countDown();
+        first.join(5000);
     }
 
     @Test

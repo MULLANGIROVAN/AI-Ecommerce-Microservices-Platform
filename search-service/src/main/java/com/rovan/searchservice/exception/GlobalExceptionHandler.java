@@ -35,6 +35,12 @@ public class GlobalExceptionHandler {
                         "Search is temporarily unavailable"));
     }
 
+    @ExceptionHandler(SyncInProgressException.class)
+    public ResponseEntity<Map<String, Object>> handleSyncInProgress(SyncInProgressException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(body(HttpStatus.CONFLICT, "Conflict", e.getMessage()));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, Object>> handleIllegalArgument(IllegalArgumentException e) {
         return ResponseEntity.badRequest()

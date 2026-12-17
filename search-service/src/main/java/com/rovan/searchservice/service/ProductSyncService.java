@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 import com.rovan.searchservice.dto.ProductDocument;
 import com.rovan.searchservice.dto.ProductPageDto;
 import com.rovan.searchservice.exception.SearchUnavailableException;
+import com.rovan.searchservice.exception.SyncInProgressException;
 
 /**
  * Full synchronization: pull every product page from Product Service,
@@ -27,6 +29,9 @@ public class ProductSyncService {
     private final ProductClient productClient;
     private final ProductIndexRepository indexRepository;
     private final int pageSize;
+    // Serializes syncs on this instance — concurrent runs can interleave
+    // upstream fetches and stale-delete passes and delete freshly indexed docs.
+    private final ReentrantLock syncLock = new ReentrantLock();
 
     public ProductSyncService(ProductClient productClient,
                               ProductIndexRepository indexRepository,
@@ -40,6 +45,17 @@ public class ProductSyncService {
     }
 
     public SyncResult syncAll() {
+        if (!syncLock.tryLock()) {
+            throw new SyncInProgressException("A product index sync is already in progress");
+        }
+        try {
+            return doSync();
+        } finally {
+            syncLock.unlock();
+        }
+    }
+
+    private SyncResult doSync() {
         List<ProductDocument> docs = new ArrayList<>();
         Set<Long> seenIds = new HashSet<>();
 
