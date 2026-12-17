@@ -75,21 +75,21 @@ class SearchControllerTest {
 
     @Test
     void syncRejectsMissingToken() {
-        ResponseEntity<?> res = controller.syncIndex(null);
+        ResponseEntity<?> res = controller.syncIndex(null, false);
         assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
     }
 
     @Test
     void syncRejectsWrongToken() {
-        ResponseEntity<?> res = controller.syncIndex("wrong");
+        ResponseEntity<?> res = controller.syncIndex("wrong", false);
         assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
     }
 
     @Test
     void syncAcceptsCorrectToken() {
-        when(syncService.syncAll())
+        when(syncService.syncAll(false))
                 .thenReturn(new ProductSyncService.SyncResult(5, 1, 5));
-        ResponseEntity<?> res = controller.syncIndex("secret-token");
+        ResponseEntity<?> res = controller.syncIndex("secret-token", false);
         assertEquals(HttpStatus.OK, res.getStatusCode());
         assertNotNull(res.getBody());
     }
@@ -99,7 +99,7 @@ class SearchControllerTest {
         SearchProperties noToken = new SearchProperties(
                 "http://es", "", "http://p", "", 100, 3000, 5000);
         SearchController c = new SearchController(searchService, syncService, noToken);
-        ResponseEntity<?> res = c.syncIndex("");
+        ResponseEntity<?> res = c.syncIndex("", false);
         assertEquals(HttpStatus.UNAUTHORIZED, res.getStatusCode());
     }
 

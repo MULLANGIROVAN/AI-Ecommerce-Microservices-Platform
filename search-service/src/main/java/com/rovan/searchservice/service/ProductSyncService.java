@@ -45,17 +45,21 @@ public class ProductSyncService {
     }
 
     public SyncResult syncAll() {
+        return syncAll(false);
+    }
+
+    public SyncResult syncAll(boolean forceEmptyCatalog) {
         if (!syncLock.tryLock()) {
             throw new SyncInProgressException("A product index sync is already in progress");
         }
         try {
-            return doSync();
+            return doSync(forceEmptyCatalog);
         } finally {
             syncLock.unlock();
         }
     }
 
-    private SyncResult doSync() {
+    private SyncResult doSync(boolean forceEmptyCatalog) {
         List<ProductDocument> docs = new ArrayList<>();
         Set<Long> seenIds = new HashSet<>();
 
@@ -89,6 +93,18 @@ public class ProductSyncService {
 
         // Remove index documents for products deleted upstream.
         Set<Long> indexedIds = indexRepository.listIdsSafe();
+
+        // Guard: an empty upstream result would delete the entire index. A
+        // well-formed but wrong empty page (bad upstream, proxy truncation)
+        // is indistinguishable from a genuinely empty catalog, so require an
+        // explicit force flag before wiping everything.
+        if (seenIds.isEmpty() && !indexedIds.isEmpty() && !forceEmptyCatalog) {
+            log.warn("Upstream returned 0 products but the index holds {} documents — "
+                    + "skipping stale-delete. Pass force=true to confirm an empty catalog.",
+                    indexedIds.size());
+            return new SyncResult(indexed, 0, 0);
+        }
+
         int deleted = 0;
         for (Long id : indexedIds) {
             if (!seenIds.contains(id)) {

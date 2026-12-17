@@ -112,9 +112,26 @@ class ProductSyncServiceTest {
                 .thenReturn(page(List.of(), 0, 0, 0));
         when(indexRepository.listIdsSafe()).thenReturn(Set.of(5L, 6L));
 
-        ProductSyncService.SyncResult result = service.syncAll();
+        // Empty upstream + non-empty index requires explicit force.
+        ProductSyncService.SyncResult guarded = service.syncAll();
+        assertEquals(0, guarded.deleted());
+        verify(indexRepository, never()).deleteSafe(any());
+
+        ProductSyncService.SyncResult result = service.syncAll(true);
         assertEquals(0, result.indexed());
         assertEquals(2, result.deleted()); // everything upstream gone
+    }
+
+    @Test
+    void emptyUpstreamDoesNotWipeIndexWithoutForce() {
+        when(productClient.fetchPage(0, 100))
+                .thenReturn(page(List.of(), 0, 0, 0));
+        when(indexRepository.listIdsSafe()).thenReturn(Set.of(5L, 6L));
+
+        ProductSyncService.SyncResult result = service.syncAll();
+        assertEquals(0, result.indexed());
+        assertEquals(0, result.deleted());
+        verify(indexRepository, never()).deleteSafe(any());
     }
 
     @Test

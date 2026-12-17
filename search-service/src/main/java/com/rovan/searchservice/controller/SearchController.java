@@ -78,7 +78,8 @@ public class SearchController {
      */
     @PostMapping("/index/sync")
     public ResponseEntity<?> syncIndex(
-            @RequestHeader(value = "X-Internal-Token", required = false) String token) {
+            @RequestHeader(value = "X-Internal-Token", required = false) String token,
+            @RequestParam(defaultValue = "false") boolean force) {
 
         String expected = properties.internalToken();
         boolean ok = expected != null && !expected.isBlank() && token != null
@@ -92,7 +93,7 @@ public class SearchController {
                     "message", "Invalid internal token"));
         }
 
-        ProductSyncService.SyncResult result = syncService.syncAll();
+        ProductSyncService.SyncResult result = syncService.syncAll(force);
         return ResponseEntity.ok(java.util.Map.of(
                 "status", "SUCCESS",
                 "indexed", result.indexed(),
