@@ -65,12 +65,18 @@ public class ProductSyncService {
 
         int page = 0;
         int totalPages;
+        long expectedTotal = -1;
+        long lastTotal = -1;
         do {
             ProductPageDto dto = productClient.fetchPage(page, pageSize);
             if (dto == null || dto.content() == null) {
                 break;
             }
             totalPages = dto.totalPages();
+            if (expectedTotal < 0) {
+                expectedTotal = dto.totalElements();
+            }
+            lastTotal = dto.totalElements();
             for (ProductPageDto.ProductDto p : dto.content()) {
                 if (p.id() == null || !seenIds.add(p.id())) {
                     continue; // skip null/duplicate ids defensively
@@ -82,6 +88,17 @@ public class ProductSyncService {
             }
             page++;
         } while (page < totalPages);
+
+        // Offset pagination is not stable under concurrent writes: if the
+        // upstream catalog changed size mid-fetch, pages may have shifted and
+        // seenIds can be incomplete — indexing/deleting on that basis could
+        // remove valid documents. Abort and let the caller retry.
+        if (expectedTotal >= 0 && lastTotal >= 0 && expectedTotal != lastTotal) {
+            throw new SearchUnavailableException(
+                    "Product catalog changed during sync (totalElements "
+                            + expectedTotal + " -> " + lastTotal
+                            + "); retry the sync");
+        }
 
         // Bulk-upsert in chunks to keep request sizes sane.
         int indexed = 0;

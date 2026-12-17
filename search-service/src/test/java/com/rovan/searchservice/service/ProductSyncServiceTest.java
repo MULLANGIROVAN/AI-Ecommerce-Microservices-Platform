@@ -148,6 +148,20 @@ class ProductSyncServiceTest {
     }
 
     @Test
+    void syncAbortsWhenCatalogChangesMidFetch() {
+        // totalElements differs between first and last page → pages may have
+        // shifted; syncing on incomplete seenIds could delete valid docs.
+        when(productClient.fetchPage(0, 100))
+                .thenReturn(page(List.of(dto(1, "A")), 0, 2, 3));
+        when(productClient.fetchPage(1, 100))
+                .thenReturn(page(List.of(dto(2, "B")), 1, 2, 4));
+
+        assertThrows(SearchUnavailableException.class, () -> service.syncAll());
+        verify(indexRepository, never()).indexAllSafe(anyList());
+        verify(indexRepository, never()).listIdsSafe();
+    }
+
+    @Test
     void syncPropagatesProductServiceFailure() {
         when(productClient.fetchPage(0, 100))
                 .thenThrow(new SearchUnavailableException("down", new RuntimeException()));
