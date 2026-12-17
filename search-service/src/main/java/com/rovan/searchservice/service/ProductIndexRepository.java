@@ -153,21 +153,46 @@ public class ProductIndexRepository {
         return client.bulk(bulk.build());
     }
 
-    /** All indexed product ids — used by sync to find stale documents. */
+    /** All indexed product ids — used by sync to find stale documents.
+     * Paginates with search_after so catalogs larger than 10k are fully
+     * enumerated (a single size(10000) search would silently truncate). */
     public Set<Long> listIndexedIds() throws IOException {
         Set<Long> ids = new HashSet<>();
-        SearchResponse<ProductDocument> response = client.search(s -> s
-                .index(INDEX_NAME)
-                .size(10000)
-                .source(src -> src.filter(f -> f.excludes("*")))
-                .query(q -> q.matchAll(m -> m)), ProductDocument.class);
-        for (var hit : response.hits().hits()) {
-            if (hit.id() != null) {
-                try {
-                    ids.add(Long.valueOf(hit.id()));
-                } catch (NumberFormatException ignored) {
-                    // non-numeric doc id — not ours, skip
+        List<FieldValue> searchAfter = null;
+        int pageSize = 1000;
+        while (true) {
+            final List<FieldValue> after = searchAfter;
+            SearchResponse<ProductDocument> response = client.search(s -> {
+                s.index(INDEX_NAME)
+                        .size(pageSize)
+                        .source(src -> src.filter(f -> f.excludes("*")))
+                        .query(q -> q.matchAll(m -> m))
+                        .sort(so -> so.field(f -> f.field("id").order(SortOrder.Asc)));
+                if (after != null) {
+                    s.searchAfter(after);
                 }
+                return s;
+            }, ProductDocument.class);
+
+            var hits = response.hits().hits();
+            if (hits.isEmpty()) {
+                break;
+            }
+            for (var hit : hits) {
+                if (hit.id() != null) {
+                    try {
+                        ids.add(Long.valueOf(hit.id()));
+                    } catch (NumberFormatException ignored) {
+                        // non-numeric doc id — not ours, skip
+                    }
+                }
+            }
+            if (hits.size() < pageSize) {
+                break;
+            }
+            searchAfter = hits.get(hits.size() - 1).sort();
+            if (searchAfter == null || searchAfter.isEmpty()) {
+                break;
             }
         }
         return ids;
