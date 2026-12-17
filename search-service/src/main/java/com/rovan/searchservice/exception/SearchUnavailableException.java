@@ -1,0 +1,8 @@
+package com.rovan.searchservice.exception;
+
+public class SearchUnavailableException extends RuntimeException {
+
+    public SearchUnavailableException(String message, Throwable cause) {
+        super(message, cause);
+    }
+}
