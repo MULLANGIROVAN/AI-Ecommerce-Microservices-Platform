@@ -28,6 +28,8 @@ public class ProductClient {
         this.properties = properties;
         org.apache.hc.client5.http.config.RequestConfig requestConfig =
                 org.apache.hc.client5.http.config.RequestConfig.custom()
+                        .setConnectTimeout(
+                                org.apache.hc.core5.util.Timeout.ofMilliseconds(properties.connectTimeoutMs()))
                         .setConnectionRequestTimeout(
                                 org.apache.hc.core5.util.Timeout.ofMilliseconds(properties.connectTimeoutMs()))
                         .setResponseTimeout(
