@@ -64,9 +64,11 @@ public class ProductSyncService {
         } while (page < totalPages);
 
         // Bulk-upsert in chunks to keep request sizes sane.
+        int indexed = 0;
         int chunkSize = 500;
         for (int i = 0; i < docs.size(); i += chunkSize) {
-            indexRepository.indexAllSafe(docs.subList(i, Math.min(i + chunkSize, docs.size())));
+            indexed += indexRepository.indexAllSafe(
+                    docs.subList(i, Math.min(i + chunkSize, docs.size())));
         }
 
         // Remove index documents for products deleted upstream.
@@ -84,7 +86,7 @@ public class ProductSyncService {
         }
 
         log.info("Search sync complete: {} indexed, {} stale deleted, {} total upstream",
-                docs.size(), deleted, seenIds.size());
-        return new SyncResult(docs.size(), deleted, seenIds.size());
+                indexed, deleted, seenIds.size());
+        return new SyncResult(indexed, deleted, seenIds.size());
     }
 }

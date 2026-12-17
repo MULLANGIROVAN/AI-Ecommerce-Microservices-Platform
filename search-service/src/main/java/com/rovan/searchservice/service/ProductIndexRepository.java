@@ -282,9 +282,23 @@ public class ProductIndexRepository {
         }
     }
 
-    public void indexAllSafe(List<ProductDocument> docs) {
+    /** Bulk upsert; returns the number of documents Elasticsearch confirmed.
+     * ES bulk is partial-success by design — item-level failures still return
+     * HTTP 200, so errors() must be checked explicitly or failures are silent. */
+    public int indexAllSafe(List<ProductDocument> docs) {
         try {
-            bulkIndex(docs);
+            BulkResponse response = bulkIndex(docs);
+            if (response.errors()) {
+                long failed = response.items().stream()
+                        .filter(i -> i.error() != null)
+                        .count();
+                log.error("Bulk index partially failed: {} of {} documents rejected",
+                        failed, docs.size());
+                throw new SearchUnavailableException(
+                        "Elasticsearch rejected " + failed + " of " + docs.size()
+                                + " documents during indexing");
+            }
+            return docs.size();
         } catch (IOException | ElasticsearchException e) {
             throw new SearchUnavailableException("Search index unavailable", e);
         }

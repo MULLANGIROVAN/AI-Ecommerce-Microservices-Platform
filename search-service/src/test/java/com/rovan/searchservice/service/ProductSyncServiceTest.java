@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -41,6 +42,8 @@ class ProductSyncServiceTest {
     @BeforeEach
     void setUp() {
         service = new ProductSyncService(productClient, indexRepository, properties);
+        lenient().when(indexRepository.indexAllSafe(anyList()))
+                .thenAnswer(inv -> ((List<?>) inv.getArgument(0)).size());
     }
 
     private ProductPageDto.ProductDto dto(long id, String name) {
