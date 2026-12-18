@@ -25,8 +25,12 @@ public class JwtService {
 
     public boolean isTokenValid(String token) {
         try {
+            // Require exp + sub like the downstream services — a token
+            // without expiry must not pass the gateway and fail later.
             Jwts.parser()
                     .verifyWith(getSigningKey())
+                    .require("exp", java.util.Date.class)
+                    .require("sub", String.class)
                     .build()
                     .parseSignedClaims(token);
 
