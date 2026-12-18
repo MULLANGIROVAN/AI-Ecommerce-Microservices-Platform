@@ -243,14 +243,17 @@ const paymentService = {
     }
 
     const updates = {};
+    let orderOutcome = null;
     if (result.status === 'SUCCESS') {
       updates.status = 'SUCCESS';
       updates.providerPaymentId = result.providerPaymentId || payment.providerPaymentId;
       updates.failureReason = null;
+      orderOutcome = 'SUCCESS';
     } else if (result.status === 'FAILED') {
       updates.status = 'FAILED';
       updates.providerPaymentId = result.providerPaymentId || payment.providerPaymentId;
       updates.failureReason = result.failureReason || 'Payment failed';
+      orderOutcome = 'FAILED';
     }
     // PENDING/unknown -> no status change.
 
@@ -259,6 +262,18 @@ const paymentService = {
         where: { id: payment.id },
         data: updates,
       });
+
+      // Propagate the outcome to order-service so the order can leave
+      // PAYMENT_PENDING. Non-fatal here: the payment row is the source of
+      // truth, and the provider webhook retries the same callback.
+      if (orderOutcome) {
+        try {
+          await orderClient.postPaymentStatus(payment.orderId, orderOutcome);
+        } catch (err) {
+          console.error(
+            `order payment-status callback failed for order ${payment.orderId}: ${err.message}`);
+        }
+      }
     }
 
     return toResponse(payment, { simulated: provider.simulated });
@@ -389,8 +404,37 @@ const paymentService = {
         }
         // Otherwise: stale/out-of-order event — record but don't regress.
 
+        let current = payment;
         if (Object.keys(updates).length > 0) {
-          await prisma.payment.update({ where: { id: payment.id }, data: updates });
+          current = await prisma.payment.update({ where: { id: payment.id }, data: updates });
+        }
+
+        // Propagate the outcome to order-service. Runs even when the
+        // payment row didn't change (e.g. webhook retry after a prior
+        // callback failure) so the order transition is eventually applied.
+        // A 4xx from order-service is permanent (order cancelled/terminal)
+        // — log and mark the event processed; a 5xx/network error throws
+        // so the dedup marker is rolled back and the provider retries.
+        let orderOutcome = null;
+        if (event.eventType === 'payment.success' && moneyVerified
+            && (VERIFIABLE_STATUSES.has(payment.status) || current.status === 'SUCCESS')) {
+          orderOutcome = 'SUCCESS';
+        } else if (event.eventType === 'payment.failed'
+            && !['SUCCESS', 'REFUNDED', 'REFUND_PENDING'].includes(current.status)) {
+          orderOutcome = 'FAILED';
+        }
+
+        if (orderOutcome) {
+          try {
+            await orderClient.postPaymentStatus(payment.orderId, orderOutcome);
+          } catch (err) {
+            if (err instanceof HttpError && err.statusCode < 500) {
+              console.warn(
+                `order payment-status rejected for order ${payment.orderId}: ${err.message}`);
+            } else {
+              throw err;
+            }
+          }
         }
       }
 

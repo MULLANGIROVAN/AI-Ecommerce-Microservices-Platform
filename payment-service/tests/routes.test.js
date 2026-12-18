@@ -116,6 +116,7 @@ stubModule('../src/services/order.client', {
     id: orderId, userEmail: 'alice@example.com',
     status: 'PENDING', totalAmount: 100,
   }),
+  postPaymentStatus: async () => ({}),
 });
 stubModule('../src/providers/index', {
   getProvider: () => ({

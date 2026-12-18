@@ -24,8 +24,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import java.math.BigDecimal;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -185,6 +189,53 @@ public class OrderService {
 
         order.setStatus(newStatus);
         return mapToResponse(orderRepository.save(order));
+    }
+
+    // Internal callback from payment-service: a payment reached a terminal
+    // outcome. SUCCESS confirms the order (walking PENDING -> PAYMENT_PENDING
+    // -> CONFIRMED as needed); FAILED marks PAYMENT_FAILED so the customer
+    // can retry payment while stock stays reserved. Idempotent — replaying
+    // the same outcome is a no-op.
+    @Transactional
+    public OrderResponse applyPaymentOutcome(UUID id, String outcome) {
+        OrderStatus target = switch (outcome == null ? "" : outcome) {
+            case "SUCCESS" -> OrderStatus.CONFIRMED;
+            case "FAILED" -> OrderStatus.PAYMENT_FAILED;
+            default -> throw new OrderException(400, "outcome must be SUCCESS or FAILED");
+        };
+
+        Order order = findOrderOrThrow(id);
+        if (order.getStatus() == target) {
+            return mapToResponse(order);
+        }
+        if (!isReachable(order.getStatus(), target)) {
+            throw new OrderException(409, "Cannot apply payment outcome " + outcome
+                    + " to order in status " + order.getStatus());
+        }
+        order.setStatus(target);
+        return mapToResponse(orderRepository.save(order));
+    }
+
+    // BFS over the allowed-transition graph — the target may require
+    // intermediate states (e.g. PENDING -> PAYMENT_PENDING -> CONFIRMED).
+    private boolean isReachable(OrderStatus from, OrderStatus to) {
+        Set<OrderStatus> visited = new HashSet<>();
+        Deque<OrderStatus> queue = new ArrayDeque<>();
+        queue.add(from);
+        visited.add(from);
+        while (!queue.isEmpty()) {
+            OrderStatus current = queue.poll();
+            for (OrderStatus next : OrderStatus.values()) {
+                if (!visited.contains(next) && current.canTransitionTo(next)) {
+                    if (next == to) {
+                        return true;
+                    }
+                    visited.add(next);
+                    queue.add(next);
+                }
+            }
+        }
+        return false;
     }
 
     @Transactional

@@ -142,6 +142,8 @@ let mockOrder = {
   totalAmount: 499.0,
 };
 let orderClientError = null;
+const orderStatusCalls = [];
+let orderStatusError = null;
 
 const orderClientPath = require.resolve('../src/services/order.client');
 require.cache[orderClientPath] = {
@@ -152,6 +154,11 @@ require.cache[orderClientPath] = {
     getOrder: async (orderId, token) => {
       if (orderClientError) throw orderClientError;
       return { ...mockOrder, id: orderId };
+    },
+    postPaymentStatus: async (orderId, outcome) => {
+      orderStatusCalls.push({ orderId, outcome });
+      if (orderStatusError) throw orderStatusError;
+      return { id: orderId, status: outcome === 'SUCCESS' ? 'CONFIRMED' : 'PAYMENT_FAILED' };
     },
   },
 };
@@ -213,6 +220,8 @@ beforeEach(() => {
   webhookEvents.clear();
   idCounter = 0;
   orderClientError = null;
+  orderStatusCalls.length = 0;
+  orderStatusError = null;
   providerBehaviour = {
     createOrderResult: { providerOrderId: 'prov_order_1' },
     createOrderError: null,
@@ -617,4 +626,84 @@ test('webhook processing failure removes dedup marker so retry works', async () 
   const retry = await paymentService.handleWebhook(webhookBody(), 'valid-sig');
   assert.strictEqual(retry.duplicate, false);
   assert.strictEqual(payments.get(p.id).status, 'SUCCESS');
+});
+
+// ---------- order-service payment-status callback ----------
+
+test('verify SUCCESS notifies order-service with SUCCESS outcome', async () => {
+  const p = await initiate();
+  const res = await paymentService.verifyPayment(p.id, ALICE);
+
+  assert.strictEqual(res.status, 'SUCCESS');
+  assert.deepStrictEqual(orderStatusCalls, [{ orderId: 'order-1', outcome: 'SUCCESS' }]);
+});
+
+test('verify FAILED notifies order-service with FAILED outcome', async () => {
+  const p = await initiate();
+  providerBehaviour.fetchStatusResult = { status: 'FAILED', failureReason: 'declined' };
+
+  const res = await paymentService.verifyPayment(p.id, ALICE);
+
+  assert.strictEqual(res.status, 'FAILED');
+  assert.deepStrictEqual(orderStatusCalls, [{ orderId: 'order-1', outcome: 'FAILED' }]);
+});
+
+test('verify still succeeds when order callback fails (webhook reconciles)', async () => {
+  const p = await initiate();
+  orderStatusError = new Error('order service down');
+
+  const res = await paymentService.verifyPayment(p.id, ALICE);
+
+  assert.strictEqual(res.status, 'SUCCESS');
+});
+
+test('webhook success notifies order-service', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(webhookBody(), 'valid-sig');
+
+  assert.deepStrictEqual(orderStatusCalls, [{ orderId: 'order-1', outcome: 'SUCCESS' }]);
+});
+
+test('webhook failure notifies order-service with FAILED', async () => {
+  const p = await initiate();
+  await paymentService.handleWebhook(
+    webhookBody({ eventId: 'evt_fail_cb', eventType: 'payment.failed' }),
+    'valid-sig'
+  );
+
+  assert.deepStrictEqual(orderStatusCalls, [{ orderId: 'order-1', outcome: 'FAILED' }]);
+});
+
+test('webhook retries order callback when payment row already SUCCESS', async () => {
+  const p = await initiate();
+  payments.get(p.id).status = 'SUCCESS'; // prior run updated payment, callback failed
+
+  await paymentService.handleWebhook(webhookBody({ eventId: 'evt_retry_cb' }), 'valid-sig');
+
+  assert.deepStrictEqual(orderStatusCalls, [{ orderId: 'order-1', outcome: 'SUCCESS' }]);
+});
+
+test('webhook order-callback 5xx rolls back dedup marker for provider retry', async () => {
+  const p = await initiate();
+  orderStatusError = new HttpError(502, 'Order service unreachable');
+
+  await assert.rejects(
+    () => paymentService.handleWebhook(webhookBody({ eventId: 'evt_cb_5xx' }), 'valid-sig')
+  );
+  assert.strictEqual(webhookEvents.size, 0);
+
+  orderStatusError = null;
+  const retry = await paymentService.handleWebhook(webhookBody({ eventId: 'evt_cb_5xx' }), 'valid-sig');
+  assert.strictEqual(retry.duplicate, false);
+  assert.deepStrictEqual(orderStatusCalls.at(-1), { orderId: 'order-1', outcome: 'SUCCESS' });
+});
+
+test('webhook order-callback 4xx is permanent — event still processed', async () => {
+  const p = await initiate();
+  orderStatusError = new HttpError(409, 'Cannot apply payment outcome');
+
+  const res = await paymentService.handleWebhook(webhookBody({ eventId: 'evt_cb_4xx' }), 'valid-sig');
+
+  assert.strictEqual(res.received, true);
+  assert.strictEqual(webhookEvents.size, 1); // marker kept — no infinite retries
 });

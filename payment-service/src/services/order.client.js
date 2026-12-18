@@ -37,4 +37,43 @@ async function getOrder(orderId, authToken) {
   return res.json();
 }
 
-module.exports = { getOrder };
+// Service-to-service payment outcome callback. order-service exposes
+// POST /api/orders/{id}/payment-status guarded by X-Internal-Token —
+// this call carries NO customer JWT by design.
+async function postPaymentStatus(orderId, outcome) {
+  const baseUrl = process.env.ORDER_SERVICE_URL || 'http://localhost:8084';
+  const internalToken = process.env.INTERNAL_SERVICE_TOKEN;
+  if (!internalToken) {
+    throw new HttpError(500, 'INTERNAL_SERVICE_TOKEN is not configured');
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+
+  let res;
+  try {
+    res = await fetch(`${baseUrl}/api/orders/${orderId}/payment-status`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Internal-Token': internalToken,
+      },
+      body: JSON.stringify({ outcome }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    throw new HttpError(502, 'Order service unreachable');
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new HttpError(res.status >= 500 ? 502 : res.status,
+      `Order service payment-status failed: ${res.status} ${body.slice(0, 200)}`);
+  }
+
+  return res.json();
+}
+
+module.exports = { getOrder, postPaymentStatus };

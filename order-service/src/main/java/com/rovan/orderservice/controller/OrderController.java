@@ -2,6 +2,7 @@ package com.rovan.orderservice.controller;
 
 import com.rovan.orderservice.dto.OrderRequest;
 import com.rovan.orderservice.dto.OrderResponse;
+import com.rovan.orderservice.dto.PaymentStatusRequest;
 import com.rovan.orderservice.dto.StatusUpdateRequest;
 import com.rovan.orderservice.service.OrderService;
 
@@ -87,6 +88,16 @@ public class OrderController {
                 (String) httpRequest.getAttribute("userRole"),
                 (String) httpRequest.getAttribute("authToken")
         );
+    }
+
+    // Internal payment-outcome callback — authenticated by the JWT filter
+    // via X-Internal-Token (service-to-service), never a customer JWT.
+    @PostMapping("/{id}/payment-status")
+    public OrderResponse applyPaymentStatus(
+            @PathVariable UUID id,
+            @Valid @RequestBody PaymentStatusRequest request) {
+
+        return orderService.applyPaymentOutcome(id, request.getOutcome());
     }
 
     // Owner (or admin) cancels an eligible order; stock is released.
