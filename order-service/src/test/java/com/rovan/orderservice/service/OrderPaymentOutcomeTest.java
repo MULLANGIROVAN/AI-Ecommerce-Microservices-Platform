@@ -132,11 +132,25 @@ class OrderPaymentOutcomeTest {
     }
 
     @Test
-    void reconcilerSkipsNonPendingOrders() {
+    void reconcilerSkipsNonEligibleOrders() {
         order.setStatus(OrderStatus.PAYMENT_PENDING);
         orderService.cancelAbandonedOrder(order.getId());
         assertEquals(OrderStatus.PAYMENT_PENDING, order.getStatus());
         verify(productClient, never()).releaseStock(any(), anyInt(), any());
+
+        order.setStatus(OrderStatus.CONFIRMED);
+        orderService.cancelAbandonedOrder(order.getId());
+        assertEquals(OrderStatus.CONFIRMED, order.getStatus());
+        verify(productClient, never()).releaseStock(any(), anyInt(), any());
+    }
+
+    @Test
+    void abandonedPaymentFailedOrderIsCancelledAndStockReleased() {
+        order.setStatus(OrderStatus.PAYMENT_FAILED);
+
+        orderService.cancelAbandonedOrder(order.getId());
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
     }
 
     @Test

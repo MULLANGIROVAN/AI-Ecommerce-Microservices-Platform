@@ -287,14 +287,15 @@ public class OrderService {
     }
 
     // System-initiated cancel for the stale-order reconciler. Only PENDING
-    // orders qualify — anything further along the lifecycle (payment in
-    // flight, already failed) is left for the normal flows. The row lock
-    // serializes against a concurrent payment-status callback: whichever
-    // commits first wins and the loser sees the final status.
+    // and PAYMENT_FAILED orders qualify — anything further along the
+    // lifecycle is left for the normal flows. The row lock serializes
+    // against a concurrent payment-status callback: whichever commits
+    // first wins and the loser sees the final status.
     @Transactional
     public void cancelAbandonedOrder(UUID id) {
         Order order = findWithLockOrThrow(id);
-        if (order.getStatus() != OrderStatus.PENDING) {
+        OrderStatus status = order.getStatus();
+        if (status != OrderStatus.PENDING && status != OrderStatus.PAYMENT_FAILED) {
             return;
         }
         // No customer JWT exists for a background job; product-service
