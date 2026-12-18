@@ -71,8 +71,12 @@ class ConsoleProvider(EmailProvider):
     async def send(
         self, to: str, subject: str, html: str, text: str, message_id: str | None = None
     ) -> str:
+        # Dev provider: log metadata only — the body can contain PII and
+        # must not land in logs even in development.
+        domain = to.rsplit("@", 1)[-1] if "@" in to else "unknown"
         logger.info(
-            "[console-email] to=%s subject=%s\n%s", to, subject, text
+            "[console-email] to=***@%s subject=%s body_chars=%d",
+            domain, subject, len(text),
         )
         return f"console:{to}:{subject[:40]}"
 

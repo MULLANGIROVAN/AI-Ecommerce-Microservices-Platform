@@ -90,6 +90,10 @@ public class ProductService {
                 .toList();
     }
 
+    // Admin absolute-set: overwrites stockQuantity unconditionally, so it
+    // can clobber units currently reserved by in-flight orders. Intended
+    // for catalog correction, not for decrementing stock — order flows
+    // must use reserve/release instead.
     public ProductResponse updateStock(Long id, Integer quantity) {
         if (quantity == null || quantity < 0) {
             throw new IllegalArgumentException(

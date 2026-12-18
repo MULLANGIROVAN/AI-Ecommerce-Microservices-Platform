@@ -124,7 +124,9 @@ def rank_personalized(catalog: list[ProductInfo],
             s = 0.75 * _jaccard(ptoks, rtoks)
             if rcat and prod.category and rcat.strip().lower() == prod.category.strip().lower():
                 s += 0.25
-            best = max(best, min(s, 1.0) * weight)
+            # Quantity weight is a ranking signal, not a probability —
+            # cap the final score at 1.0 so consumers can rely on the range.
+            best = max(best, min(min(s, 1.0) * weight, 1.0))
         if best > 0:
             scored.append((prod, best, "personalized-content"))
     scored.sort(key=lambda t: (-t[1], t[0].id))
