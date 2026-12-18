@@ -173,7 +173,7 @@ public class OrderService {
             throw new OrderException(403, "Only ADMIN can change order status");
         }
 
-        Order order = findOrderOrThrow(id);
+        Order order = findWithLockOrThrow(id);
         OrderStatus current = order.getStatus();
 
         if (!current.canTransitionTo(newStatus)) {
@@ -204,7 +204,7 @@ public class OrderService {
             default -> throw new OrderException(400, "outcome must be SUCCESS or FAILED");
         };
 
-        Order order = findOrderOrThrow(id);
+        Order order = findWithLockOrThrow(id);
         if (order.getStatus() == target) {
             return mapToResponse(order);
         }
@@ -240,7 +240,7 @@ public class OrderService {
 
     @Transactional
     public void cancelOrder(UUID id, String requesterEmail, String requesterRole, String authToken) {
-        Order order = findOrderOrThrow(id);
+        Order order = findWithLockOrThrow(id);
         requireOwnershipOrAdmin(order, requesterEmail, requesterRole);
 
         OrderStatus current = order.getStatus();
@@ -286,8 +286,32 @@ public class OrderService {
         }
     }
 
+    // System-initiated cancel for the stale-order reconciler. Only PENDING
+    // orders qualify — anything further along the lifecycle (payment in
+    // flight, already failed) is left for the normal flows. The row lock
+    // serializes against a concurrent payment-status callback: whichever
+    // commits first wins and the loser sees the final status.
+    @Transactional
+    public void cancelAbandonedOrder(UUID id) {
+        Order order = findWithLockOrThrow(id);
+        if (order.getStatus() != OrderStatus.PENDING) {
+            return;
+        }
+        // No customer JWT exists for a background job; product-service
+        // authorizes release by the internal token alone.
+        releaseReservedStock(order, null);
+        order.setStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+        log.info("Reconciler cancelled abandoned order {}", id);
+    }
+
     private Order findOrderOrThrow(UUID id) {
         return orderRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + id));
+    }
+
+    private Order findWithLockOrThrow(UUID id) {
+        return orderRepository.findWithLockById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + id));
     }
 

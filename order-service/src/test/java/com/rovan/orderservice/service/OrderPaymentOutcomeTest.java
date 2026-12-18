@@ -49,6 +49,7 @@ class OrderPaymentOutcomeTest {
         order.setTotalAmount(new java.math.BigDecimal("100.00"));
 
         when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+        when(orderRepository.findWithLockById(order.getId())).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -113,5 +114,43 @@ class OrderPaymentOutcomeTest {
     void invalidOutcomeIsRejected() {
         assertThrows(OrderException.class,
                 () -> orderService.applyPaymentOutcome(order.getId(), "REFUNDED"));
+    }
+
+    // ---- stale-order reconciliation ----
+
+    @Test
+    void abandonedPendingOrderIsCancelledAndStockReleased() {
+        com.rovan.orderservice.entity.OrderItem item = new com.rovan.orderservice.entity.OrderItem();
+        item.setProductId(7L);
+        item.setQuantity(3);
+        order.addItem(item);
+
+        orderService.cancelAbandonedOrder(order.getId());
+
+        assertEquals(OrderStatus.CANCELLED, order.getStatus());
+        verify(productClient).releaseStock(eq(7L), eq(3), isNull());
+    }
+
+    @Test
+    void reconcilerSkipsNonPendingOrders() {
+        order.setStatus(OrderStatus.PAYMENT_PENDING);
+        orderService.cancelAbandonedOrder(order.getId());
+        assertEquals(OrderStatus.PAYMENT_PENDING, order.getStatus());
+        verify(productClient, never()).releaseStock(any(), anyInt(), any());
+    }
+
+    @Test
+    void failedReleaseLeavesOrderPendingForRetry() {
+        com.rovan.orderservice.entity.OrderItem item = new com.rovan.orderservice.entity.OrderItem();
+        item.setProductId(7L);
+        item.setQuantity(1);
+        order.addItem(item);
+        doThrow(new RuntimeException("product-service down"))
+                .when(productClient).releaseStock(any(), anyInt(), any());
+
+        assertThrows(RuntimeException.class, () -> orderService.cancelAbandonedOrder(order.getId()));
+
+        assertEquals(OrderStatus.PENDING, order.getStatus());
+        verify(stockReleaseTracker).markUnreleased(isNull());
     }
 }
