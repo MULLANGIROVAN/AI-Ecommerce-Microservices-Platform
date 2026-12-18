@@ -13,6 +13,8 @@ import com.rovan.orderservice.exception.OrderException;
 import com.rovan.orderservice.exception.ResourceNotFoundException;
 import com.rovan.orderservice.repository.OrderRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -28,6 +30,8 @@ import java.util.UUID;
 
 @Service
 public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository orderRepository;
     private final ProductClient productClient;
@@ -122,8 +126,12 @@ public class OrderService {
         for (ReservedItem r : reserved) {
             try {
                 productClient.releaseStock(r.productId, r.quantity, authToken);
-            } catch (RuntimeException ignored) {
-                // best-effort compensation; logged by caller context
+            } catch (RuntimeException e) {
+                // Stock stays reserved — visible for ops reconciliation
+                // instead of silently leaking inventory.
+                log.error("Failed to release reserved stock for product {} "
+                        + "(qty {}) during order compensation: {}",
+                        r.productId, r.quantity, e.getMessage());
             }
         }
     }
@@ -218,6 +226,10 @@ public class OrderService {
                 productClient.releaseStock(item.getProductId(), item.getQuantity(), authToken);
             } catch (RuntimeException e) {
                 stockReleaseTracker.markUnreleased(item.getId());
+                log.error("Stock release failed for order {} item {} "
+                        + "(product {}, qty {}) — marked unreleased for retry: {}",
+                        order.getId(), item.getId(), item.getProductId(),
+                        item.getQuantity(), e.getMessage());
                 throw e;
             }
         }
