@@ -96,6 +96,48 @@ class JwtAuthenticationFilterTest {
         verify(chain, never()).doFilter(any(), any());
     }
 
+    private MockHttpServletRequest releaseRequest(String internalToken, boolean withJwt) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/products/1/release");
+        request.setServletPath("/api/products/1/release");
+        if (withJwt) {
+            request.addHeader("Authorization", "Bearer " + tokenFor("USER"));
+        }
+        if (internalToken != null) {
+            request.addHeader("X-Internal-Token", internalToken);
+        }
+        return request;
+    }
+
+    @Test
+    void releaseWithInternalTokenOnlyPasses() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(releaseRequest(INTERNAL_TOKEN, false), response, chain);
+
+        assertEquals(200, response.getStatus());
+        verify(chain).doFilter(any(), any());
+    }
+
+    @Test
+    void releaseWithoutInternalTokenIsForbiddenEvenWithJwt() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(releaseRequest(null, true), response, chain);
+
+        assertEquals(403, response.getStatus());
+        verify(chain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    void releaseWithWrongInternalTokenIsForbidden() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(releaseRequest("wrong-token", true), response, chain);
+
+        assertEquals(403, response.getStatus());
+        verify(chain, never()).doFilter(any(), any());
+    }
+
     @Test
     void normalProductWriteStillRequiresAdmin() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/products");

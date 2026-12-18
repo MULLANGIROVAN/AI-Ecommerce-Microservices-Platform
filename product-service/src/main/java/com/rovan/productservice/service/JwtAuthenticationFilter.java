@@ -1,6 +1,8 @@
 package com.rovan.productservice.service;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -47,6 +49,35 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Stock operations are service-to-service calls from order-service.
+        // release is authorized by the internal token alone — it can only
+        // return stock to inventory and can never oversell, which lets
+        // background jobs (stale-order reconciliation) release reservations
+        // after the customer's JWT has expired. reserve still requires a
+        // valid customer JWT in addition to the internal token.
+        boolean isStockOperation = path.matches("/api/products/\\d+/(reserve|release)");
+        boolean isReleaseOperation = path.matches("/api/products/\\d+/release");
+
+        if (isStockOperation) {
+            String internalToken = request.getHeader("X-Internal-Token");
+            boolean internalOk = internalServiceToken != null && !internalServiceToken.isBlank()
+                    && internalToken != null
+                    && MessageDigest.isEqual(
+                            internalToken.getBytes(StandardCharsets.UTF_8),
+                            internalServiceToken.getBytes(StandardCharsets.UTF_8));
+            if (!internalOk) {
+                response.sendError(HttpServletResponse.SC_FORBIDDEN,
+                        "Internal service token required");
+                return;
+            }
+            if (isReleaseOperation) {
+                request.setAttribute("userEmail", "internal-service");
+                request.setAttribute("userRole", "INTERNAL_SERVICE");
+                filterChain.doFilter(request, response);
+                return;
+            }
+        }
+
         // Extract Authorization header
         String authHeader = request.getHeader("Authorization");
 
@@ -70,23 +101,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String email = claims.getSubject();
         String role = claims.get("role", String.class);
 
-        // Stock reserve/release endpoints are called by order-service on
-        // behalf of customers. They require BOTH a valid customer JWT AND
-        // the shared internal service token — a USER token alone is not
-        // enough to manipulate stock directly against :8082.
-        boolean isStockOperation = path.matches("/api/products/\\d+/(reserve|release)");
-
-        if (isStockOperation) {
-            String internalToken = request.getHeader("X-Internal-Token");
-            if (internalToken == null
-                    || !internalToken.equals(internalServiceToken)) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN,
-                        "Internal service token required");
-                return;
-            }
-        }
-
-        // Only ADMIN can modify products
+        // Only ADMIN can modify products (stock ops were authorized above)
         if (!isStockOperation && !"ADMIN".equals(role)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
                     "Only ADMIN can modify products");
