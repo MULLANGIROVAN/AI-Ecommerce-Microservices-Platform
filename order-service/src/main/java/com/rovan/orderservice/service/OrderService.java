@@ -46,23 +46,28 @@ public class OrderService {
     @Transactional
     public OrderResponse createOrder(String userEmail, OrderRequest request, String authToken,
                                      String idempotencyKey) {
+        // The key is mandatory: without it a retried/double-submitted request
+        // would create a second order, reserve stock twice and allow a
+        // duplicate payment.
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new OrderException(400, "Idempotency-Key header is required");
+        }
+
         // Serialize concurrent requests that share an Idempotency-Key.
         // A Postgres transaction-scoped advisory lock makes the second
         // request wait for the first to commit, after which the
         // findByIdempotencyKey check below sees the winner's order.
         // (Catch-and-return inside the tx is impossible: Postgres aborts
         // the whole transaction on a constraint violation.)
-        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
-            entityManager.createNativeQuery(
-                    "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")
-                    .setParameter(1, idempotencyKey)
-                    .getSingleResult();
+        entityManager.createNativeQuery(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")
+                .setParameter(1, idempotencyKey)
+                .getSingleResult();
 
-            // Retry safety: same key returns the already-created order.
-            var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
-            if (existing.isPresent()) {
-                return mapToResponse(existing.get());
-            }
+        // Retry safety: same key returns the already-created order.
+        var existing = orderRepository.findByIdempotencyKey(idempotencyKey);
+        if (existing.isPresent()) {
+            return mapToResponse(existing.get());
         }
 
         List<ReservedItem> reserved = new ArrayList<>();
