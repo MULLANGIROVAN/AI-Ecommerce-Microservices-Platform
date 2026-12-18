@@ -13,7 +13,9 @@ const BASE_URL = `http://${EUREKA_HOST}:${EUREKA_PORT}/eureka/v2/apps`;
 const INSTANCE_URL = `${BASE_URL}/${APP_ID}/${HOST_NAME}`;
 
 const HEARTBEAT_INTERVAL_MS = 30_000;
+const REGISTER_RETRY_MS = 10_000;
 let heartbeatTimer = null;
+let retryTimer = null;
 
 function instanceXml() {
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -76,11 +78,27 @@ function start(callback) {
       heartbeatTimer.unref();
       callback(null);
     })
-    .catch((err) => callback(err));
+    .catch((err) => {
+      // Eureka may still be booting — retry instead of giving up.
+      console.error('Eureka registration failed, retrying:', err.message);
+      retryTimer = setInterval(() => {
+        register()
+          .then(() => {
+            clearInterval(retryTimer);
+            retryTimer = null;
+            heartbeatTimer = setInterval(heartbeat, HEARTBEAT_INTERVAL_MS);
+            heartbeatTimer.unref();
+            callback(null);
+          })
+          .catch(() => { /* keep retrying */ });
+      }, REGISTER_RETRY_MS);
+      retryTimer.unref();
+    });
 }
 
 async function stop() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
+  if (retryTimer) clearInterval(retryTimer);
   await deregister();
 }
 
