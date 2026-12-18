@@ -63,6 +63,20 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Public search browsing and health checks (GET only) — mirrors
+        // the services' own public-read intent. POST /index/sync is NOT
+        // whitelisted: it still needs a JWT here plus the internal token
+        // at the service.
+        if ("GET".equalsIgnoreCase(method)
+                && (path.equals("/api/search/products")
+                || path.matches("/api/search/products/[^/]+")
+                || path.equals("/api/search/health")
+                || path.equals("/api/recommendations/health"))) {
+
+            filterChain.doFilter(request, response);
+            return;
+        }
+
         // Require a JWT for all other endpoints
         String authHeader = request.getHeader("Authorization");
 
