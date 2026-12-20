@@ -27,14 +27,15 @@ public class JwtService {
         try {
             // Require exp + sub like the downstream services — a token
             // without expiry must not pass the gateway and fail later.
-            Jwts.parser()
+            // NOTE: jjwt's require(name, Class) treats the class as the
+            // required *value*, not a type check — inspect claims instead.
+            Claims claims = Jwts.parser()
                     .verifyWith(getSigningKey())
-                    .require("exp", java.util.Date.class)
-                    .require("sub", String.class)
                     .build()
-                    .parseSignedClaims(token);
+                    .parseSignedClaims(token)
+                    .getPayload();
 
-            return true;
+            return claims.getExpiration() != null && claims.getSubject() != null;
 
         } catch (Exception e) {
             return false;
