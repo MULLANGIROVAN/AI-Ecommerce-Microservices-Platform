@@ -1,24 +1,76 @@
-import { useParams, Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Minus, Plus, ShoppingCart, Truck, ShieldCheck, RotateCcw } from 'lucide-react'
-import { useState } from 'react'
-import { MOCK_PRODUCTS, MOCK_RECOMMENDATIONS } from '@/data/mock'
+import { getProductById, getProductsByCategory } from '@/services/products'
 import { ProductCard } from '@/components/common/ProductCard'
 import { SectionHeading } from '@/components/common/SectionHeading'
+import { Loading as LoadingSpinner } from '@/components/common/Loading'
 import { useCart } from '@/context/CartContext'
 import { formatPrice } from '@/utils/format'
 import { Button } from '@/components/ui/button'
+import type { Product } from '@/types'
 
 export function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>()
-  const product = MOCK_PRODUCTS.find((p) => p.id === Number(id))
+  const productId = id && /^\d+$/.test(id) ? Number(id) : null
   const { addItem } = useCart()
+  const [product, setProduct] = useState<Product | null>(null)
+  const [related, setRelated] = useState<Product[]>([])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading')
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
 
-  if (!product) {
+  useEffect(() => {
+    if (productId == null) {
+      setStatus('not-found')
+      return
+    }
+    let cancelled = false
+    setStatus('loading')
+    getProductById(productId)
+      .then(async (p) => {
+        if (cancelled) return
+        if (!p) {
+          setStatus('not-found')
+          return
+        }
+        setProduct(p)
+        setStatus('ready')
+        // Related products: same category via the real catalog endpoint.
+        // (The AI recommendation service requires auth and is wired in a
+        // later phase — this is real data, not mock.)
+        try {
+          const same = await getProductsByCategory(p.category)
+          if (!cancelled) setRelated(same.filter((r) => r.id !== p.id).slice(0, 4))
+        } catch {
+          /* related section is optional — leave empty on failure */
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [productId])
+
+  if (status === 'loading') {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
+        <LoadingSpinner label="Loading product…" />
+      </div>
+    )
+  }
+
+  if (status !== 'ready' || !product) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-24 text-center">
-        <h1 className="text-2xl font-bold text-ink-900">Product not found</h1>
+        <h1 className="text-2xl font-bold text-ink-900">
+          {status === 'error' ? 'Could not load product' : 'Product not found'}
+        </h1>
+        <p className="mt-2 text-sm text-ink-500">
+          {status === 'error' ? 'The catalog is unavailable right now.' : 'This product does not exist or was removed.'}
+        </p>
         <Link to="/products" className="mt-4 inline-flex items-center gap-2 text-sm font-medium text-brand-700 hover:underline">
           <ArrowLeft className="h-4 w-4" /> Back to catalog
         </Link>
@@ -27,7 +79,6 @@ export function ProductDetailsPage() {
   }
 
   const outOfStock = product.stockQuantity <= 0
-  const recommendations = MOCK_RECOMMENDATIONS.filter((p) => p.id !== product.id).slice(0, 4)
 
   const onAdd = () => {
     addItem(product, quantity)
@@ -62,7 +113,7 @@ export function ProductDetailsPage() {
             ) : product.stockQuantity < 10 ? (
               <span className="font-medium text-amber-600">Only {product.stockQuantity} left</span>
             ) : (
-              <span className="font-medium text-brand-700">In stock</span>
+              <span className="font-medium text-brand-700">In stock ({product.stockQuantity} available)</span>
             )}
           </div>
 
@@ -72,13 +123,19 @@ export function ProductDetailsPage() {
                 <Minus className="h-4 w-4" />
               </button>
               <span className="w-10 text-center text-sm font-semibold">{quantity}</span>
-              <button type="button" aria-label="Increase quantity" onClick={() => setQuantity((q) => Math.min(product.stockQuantity || 99, q + 1))} className="flex h-11 w-10 items-center justify-center text-ink-600 hover:bg-ink-50">
+              <button
+                type="button"
+                aria-label="Increase quantity"
+                onClick={() => setQuantity((q) => Math.min(Math.max(1, product.stockQuantity), q + 1))}
+                disabled={outOfStock}
+                className="flex h-11 w-10 items-center justify-center text-ink-600 hover:bg-ink-50 disabled:opacity-40"
+              >
                 <Plus className="h-4 w-4" />
               </button>
             </div>
             <Button size="lg" onClick={onAdd} disabled={outOfStock} className="flex-1">
               <ShoppingCart className="h-4 w-4" />
-              {added ? 'Added to cart ✓' : 'Add to cart'}
+              {added ? 'Added to cart ✓' : outOfStock ? 'Out of stock' : 'Add to cart'}
             </Button>
           </div>
 
@@ -97,11 +154,14 @@ export function ProductDetailsPage() {
         </div>
       </div>
 
-      {recommendations.length > 0 && (
+      {related.length > 0 && (
         <section className="mt-16">
-          <SectionHeading title="You may also like" subtitle="AI-similar products" />
+          <SectionHeading
+            title={`More in ${product.category}`}
+            subtitle="Related products from the catalog"
+          />
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {recommendations.map((p) => <ProductCard key={p.id} product={p} />)}
+            {related.map((p) => <ProductCard key={p.id} product={p} />)}
           </div>
         </section>
       )}

@@ -1,5 +1,6 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import type { ApiErrorBody } from '@/types'
+import { isTokenExpired } from '@/utils/jwt'
 
 // Single entry point: the API Gateway. All backend calls go through here —
 // never hardcode service URLs in components.
@@ -15,7 +16,9 @@ const TOKEN_KEY = 'ecom.auth.token'
 
 api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   const token = localStorage.getItem(TOKEN_KEY)
-  if (token) {
+  // Never attach an expired token: downstream services reject it with 401
+  // even on public routes, which would bounce guests to /login spuriously.
+  if (token && !isTokenExpired(token)) {
     config.headers.Authorization = `Bearer ${token}`
   }
   return config
