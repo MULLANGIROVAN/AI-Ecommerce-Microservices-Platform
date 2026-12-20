@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Mail, Lock, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -21,7 +21,9 @@ type FormData = z.infer<typeof schema>
 
 export function RegisterPage() {
   const { register: registerUser } = useAuth()
+  const navigate = useNavigate()
   const [error, setError] = useState<string | null>(null)
+  const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
 
@@ -30,11 +32,29 @@ export function RegisterPage() {
     setSubmitting(true)
     try {
       await registerUser(data.email, data.password)
+      setSuccess(true)
+      setTimeout(() => navigate('/login', { replace: true }), 1500)
     } catch (e) {
-      setError(normalizeError(e).message)
+      const err = normalizeError(e)
+      setError(
+        err.status === 409
+          ? 'An account with this email already exists — try signing in'
+          : err.message,
+      )
     } finally {
       setSubmitting(false)
     }
+  }
+
+  if (success) {
+    return (
+      <div className="flex min-h-[70vh] items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-brand-200 bg-brand-50 p-8 text-center">
+          <h1 className="text-xl font-bold text-brand-900">Account created!</h1>
+          <p className="mt-2 text-sm text-brand-800">Redirecting you to sign in…</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -88,7 +108,7 @@ export function RegisterPage() {
           </p>
         </div>
         <p className="mt-4 text-center text-xs text-ink-400">
-          Phase 1 placeholder — auth endpoints connect in Phase 2.
+          Accounts are created via POST /api/auth/register through the gateway.
         </p>
       </div>
     </div>

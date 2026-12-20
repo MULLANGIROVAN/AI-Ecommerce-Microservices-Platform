@@ -1,7 +1,7 @@
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Mail, Lock, ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -17,6 +17,8 @@ type FormData = z.infer<typeof schema>
 
 export function LoginPage() {
   const { login } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
@@ -25,9 +27,19 @@ export function LoginPage() {
     setError(null)
     setSubmitting(true)
     try {
-      await login(data.email, data.password)
+      const user = await login(data.email, data.password)
+      const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
+      const fallback = user.role === 'ADMIN' ? '/admin' : '/'
+      navigate(from && from !== '/login' ? from : fallback, { replace: true })
     } catch (e) {
-      setError(normalizeError(e).message)
+      const err = normalizeError(e)
+      setError(
+        err.status === 401
+          ? 'Invalid email or password'
+          : err.status === 429
+            ? 'Too many attempts — please wait a moment and try again'
+            : err.message,
+      )
     } finally {
       setSubmitting(false)
     }
@@ -76,7 +88,7 @@ export function LoginPage() {
           </p>
         </div>
         <p className="mt-4 text-center text-xs text-ink-400">
-          Phase 1 placeholder — auth endpoints connect in Phase 2.
+          Secured by JWT authentication via the API Gateway.
         </p>
       </div>
     </div>

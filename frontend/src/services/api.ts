@@ -21,6 +21,25 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config
 })
 
+// Any 401 from a protected endpoint means the token is expired/invalid —
+// clear local auth state and send the user back to login. Auth endpoints
+// themselves are excluded so a failed login doesn't wipe state/loop.
+api.interceptors.response.use(
+  (response) => response,
+  (error: AxiosError) => {
+    const url = error.config?.url ?? ''
+    const isAuthEndpoint = url.startsWith('/api/auth/')
+    if (error.response?.status === 401 && !isAuthEndpoint) {
+      localStorage.removeItem(TOKEN_KEY)
+      localStorage.removeItem('ecom.auth.user')
+      if (!window.location.pathname.startsWith('/login')) {
+        window.location.assign('/login')
+      }
+    }
+    return Promise.reject(error)
+  },
+)
+
 export interface NormalizedApiError {
   status: number
   message: string
