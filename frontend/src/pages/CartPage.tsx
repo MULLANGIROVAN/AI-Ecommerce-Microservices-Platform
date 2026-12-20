@@ -47,7 +47,11 @@ export function CartPage() {
 
       <div className="grid gap-8 lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
-          {lines.map(({ product, quantity }) => (
+          {lines.map(({ product, quantity }) => {
+            const maxQty = Math.max(0, product.stockQuantity ?? 0)
+            const overStock = maxQty > 0 && quantity > maxQty
+            const outOfStock = maxQty <= 0
+            return (
             <div key={product.id} className="flex gap-4 rounded-xl border border-ink-200 bg-white p-4">
               <Link to={`/products/${product.id}`} className="shrink-0">
                 <img src={product.imageUrl} alt={product.name} className="h-24 w-24 rounded-lg object-cover" />
@@ -59,6 +63,12 @@ export function CartPage() {
                       {product.name}
                     </Link>
                     <p className="mt-0.5 text-sm text-ink-500">{formatPrice(product.price)} each</p>
+                    {outOfStock && (
+                      <p className="mt-1 text-xs font-medium text-red-600">Out of stock — remove to continue</p>
+                    )}
+                    {overStock && (
+                      <p className="mt-1 text-xs font-medium text-amber-600">Only {maxQty} available</p>
+                    )}
                   </div>
                   <button
                     type="button"
@@ -75,7 +85,13 @@ export function CartPage() {
                       <Minus className="h-3.5 w-3.5" />
                     </button>
                     <span className="w-8 text-center text-sm font-semibold">{quantity}</span>
-                    <button type="button" aria-label="Increase" onClick={() => setQuantity(product.id, quantity + 1)} className="flex h-8 w-8 items-center justify-center text-ink-600 hover:bg-ink-50">
+                    <button
+                      type="button"
+                      aria-label="Increase"
+                      onClick={() => setQuantity(product.id, quantity + 1)}
+                      disabled={outOfStock || quantity >= maxQty}
+                      className="flex h-8 w-8 items-center justify-center text-ink-600 hover:bg-ink-50 disabled:opacity-40"
+                    >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -83,7 +99,8 @@ export function CartPage() {
                 </div>
               </div>
             </div>
-          ))}
+            )
+          })}
         </div>
 
         {/* Summary */}

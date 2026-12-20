@@ -1,57 +1,148 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useForm } from 'react-hook-form'
-import { zodResolver } from '@hookform/resolvers/zod'
-import { z } from 'zod'
-import { MapPin, CreditCard, Lock, CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, XCircle, Clock, Lock, AlertTriangle, CreditCard } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
-import { useAuth } from '@/context/AuthContext'
-import { formatPrice } from '@/utils/format'
+import { formatPrice, formatDate } from '@/utils/format'
+import { placeOrderAndPay, payExistingOrder, type CheckoutResult, type CheckoutStage } from '@/services/checkout'
+import { getOrder } from '@/services/orders'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Loading } from '@/components/common/Loading'
 import { SectionHeading } from '@/components/common/SectionHeading'
+import type { Order } from '@/types'
 
-const schema = z.object({
-  fullName: z.string().min(2, 'Enter your full name'),
-  address: z.string().min(10, 'Enter a complete address'),
-  city: z.string().min(2, 'Enter your city'),
-  pincode: z.string().regex(/^[0-9]{6}$/, 'Enter a valid 6-digit pincode'),
-  phone: z.string().regex(/^[0-9]{10}$/, 'Enter a valid 10-digit phone'),
-})
-type FormData = z.infer<typeof schema>
+const STAGE_LABELS: Record<Exclude<CheckoutStage, 'idle' | 'done'>, string> = {
+  revalidating: 'Verifying product availability…',
+  'creating-order': 'Placing your order…',
+  'initiating-payment': 'Starting payment…',
+  'verifying-payment': 'Confirming payment with provider…',
+  'order-unknown': 'Resolving order status…',
+}
 
 export function CheckoutPage() {
   const { lines, subtotal, clear } = useCart()
-  const { isAuthenticated } = useAuth()
-  const [placed, setPlaced] = useState(false)
-  const { register, handleSubmit, formState: { errors } } = useForm<FormData>({ resolver: zodResolver(schema) })
+  const [stage, setStage] = useState<CheckoutStage>('idle')
+  const [result, setResult] = useState<CheckoutResult | null>(null)
+  const [retrying, setRetrying] = useState(false)
 
-  const shipping = subtotal >= 999 ? 0 : 99
-  const total = subtotal + shipping
+  const processing = stage !== 'idle' && stage !== 'done' && stage !== 'order-unknown'
 
-  const onSubmit = () => {
-    // Phase 1 placeholder — order + payment wiring comes in Phase 2/3.
-    clear()
-    setPlaced(true)
+  const onPlaceOrder = async () => {
+    if (processing) return // duplicate-submit guard
+    setResult(null)
+    const res = await placeOrderAndPay(lines, { onStage: setStage })
+    setResult(res)
+    setStage(res.stage)
+    // Order creation is the established outcome — safe to clear the cart
+    // even if payment later fails (it can be retried from the order page).
+    if (res.order) clear()
   }
 
-  if (placed) {
+  const onRetryPayment = async (order: Order) => {
+    setRetrying(true)
+    try {
+      const r = await payExistingOrder(order.id)
+      const fresh = await getOrder(order.id)
+      setResult({
+        stage: 'done',
+        order: fresh ?? order,
+        paymentStatus: r.paymentStatus,
+        simulated: r.simulated,
+        error: r.error,
+      })
+      setStage('done')
+    } catch (e) {
+      setResult({
+        stage: 'done',
+        order,
+        error: e instanceof Error ? e.message : 'Payment retry failed',
+      })
+    } finally {
+      setRetrying(false)
+    }
+  }
+
+  // ---- Terminal states -------------------------------------------------
+
+  if (result?.stage === 'done' && result.order) {
+    const { order } = result
+    const paid = result.paymentStatus === 'SUCCESS'
+    const failed = result.paymentStatus === 'FAILED'
+    const pending = !paid && !failed
+
     return (
-      <div className="mx-auto flex max-w-2xl flex-col items-center px-4 py-24 text-center">
-        <CheckCircle2 className="h-16 w-16 text-brand-500" />
-        <h1 className="mt-4 text-2xl font-bold text-ink-900">Order placed!</h1>
+      <div className="mx-auto max-w-2xl px-4 py-16 text-center">
+        {paid ? (
+          <CheckCircle2 className="mx-auto h-16 w-16 text-brand-500" />
+        ) : failed ? (
+          <XCircle className="mx-auto h-16 w-16 text-red-500" />
+        ) : (
+          <Clock className="mx-auto h-16 w-16 text-amber-500" />
+        )}
+        <h1 className="mt-4 text-2xl font-bold text-ink-900">
+          {paid ? 'Payment successful!' : failed ? 'Payment failed' : 'Payment pending'}
+        </h1>
         <p className="mt-2 text-sm text-ink-500">
-          This is a Phase 1 placeholder — real order creation and payment happen once the API layer is connected.
+          Order <span className="font-mono font-semibold">{order.id.slice(0, 8)}</span> ·{' '}
+          {formatPrice(Number(order.totalAmount))} · placed {formatDate(order.createdAt)}
         </p>
-        <div className="mt-8 flex gap-3">
-          <Link to="/orders"><Button variant="outline">View orders</Button></Link>
-          <Link to="/products"><Button>Continue shopping</Button></Link>
+        {result.simulated && (
+          <p className="mt-3 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+            Simulation / Test Payment — no real money was charged
+          </p>
+        )}
+        {result.error && (
+          <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            {result.error}
+          </p>
+        )}
+        <div className="mt-4 rounded-xl border border-ink-200 bg-white p-5 text-left">
+          <p className="text-sm font-semibold text-ink-700">Items</p>
+          <ul className="mt-2 space-y-1.5 text-sm text-ink-600">
+            {order.items.map((i) => (
+              <li key={i.productId} className="flex justify-between">
+                <span>{i.productName} × {i.quantity}</span>
+                <span className="font-medium">{formatPrice(Number(i.subtotal))}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex justify-between border-t border-ink-200 pt-3 text-sm font-bold">
+            <span>Order total</span><span>{formatPrice(Number(order.totalAmount))}</span>
+          </div>
+        </div>
+        <div className="mt-8 flex flex-wrap justify-center gap-3">
+          {pending && (
+            <Button variant="outline" onClick={() => onRetryPayment(order)} disabled={retrying}>
+              {retrying ? 'Checking…' : 'Check payment status'}
+            </Button>
+          )}
+          <Link to={`/orders/${order.id}`}><Button variant={paid ? 'default' : 'outline'}>View order</Button></Link>
+          <Link to="/products"><Button variant="outline">Continue shopping</Button></Link>
         </div>
       </div>
     )
   }
 
-  if (lines.length === 0) {
+  if (result?.stage === 'order-unknown') {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-24 text-center">
+        <AlertTriangle className="mx-auto h-14 w-14 text-amber-500" />
+        <h1 className="mt-4 text-2xl font-bold text-ink-900">Order status unknown</h1>
+        <p className="mt-2 text-sm text-ink-500">{result.error}</p>
+        <p className="mt-2 text-xs text-ink-400">
+          Your cart was kept and the same request will be retried safely — the backend
+          deduplicates by idempotency key, so no duplicate order can be created.
+        </p>
+        <div className="mt-8 flex justify-center gap-3">
+          <Button onClick={onPlaceOrder}>Retry order</Button>
+          <Link to="/orders"><Button variant="outline">Check my orders</Button></Link>
+        </div>
+      </div>
+    )
+  }
+
+  // ---- Review / processing --------------------------------------------
+
+  if (lines.length === 0 && stage === 'idle') {
     return (
       <div className="mx-auto max-w-7xl px-4 py-24 text-center">
         <h1 className="text-2xl font-bold text-ink-900">Nothing to check out</h1>
@@ -62,100 +153,84 @@ export function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <SectionHeading title="Checkout" subtitle="Delivery details and payment" />
+      <SectionHeading title="Checkout" subtitle="Review your order and pay" />
 
-      {!isAuthenticated && (
-        <div className="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          You'll need to <Link to="/login" className="font-semibold underline">sign in</Link> before placing a real order — auth connects in Phase 2.
+      {result?.problems && result.problems.length > 0 && (
+        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+          <p className="text-sm font-semibold text-red-800">Some items need attention:</p>
+          <ul className="mt-1 list-inside list-disc text-sm text-red-700">
+            {result.problems.map((p) => <li key={p}>{p}</li>)}
+          </ul>
+        </div>
+      )}
+      {result?.error && stage === 'idle' && (
+        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {result.error}
         </div>
       )}
 
-      <form onSubmit={handleSubmit(onSubmit)} className="grid gap-8 lg:grid-cols-[1fr_380px]">
-        <div className="space-y-6">
-          {/* Shipping address */}
-          <section className="rounded-xl border border-ink-200 bg-white p-6">
-            <h2 className="flex items-center gap-2 font-bold text-ink-900"><MapPin className="h-5 w-5 text-brand-600" /> Shipping address</h2>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-sm font-medium text-ink-700">Full name</label>
-                <Input placeholder="Rohan Kumar" {...register('fullName')} />
-                {errors.fullName && <p className="mt-1 text-xs text-red-600">{errors.fullName.message}</p>}
-              </div>
-              <div className="sm:col-span-2">
-                <label className="mb-1.5 block text-sm font-medium text-ink-700">Address</label>
-                <Input placeholder="House no, street, area" {...register('address')} />
-                {errors.address && <p className="mt-1 text-xs text-red-600">{errors.address.message}</p>}
-              </div>
-              <div>
-                <label className="mb-1.5 block text-sm font-medium text-ink-700">City</label>
-                <Input placeholder="Hyderabad" {...register('city')} />
-                {errors.city && <p className="mt-1 text-xs text-red-600">{errors.city.message}</p>}
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink-700">Pincode</label>
-                  <Input placeholder="500001" maxLength={6} {...register('pincode')} />
-                  {errors.pincode && <p className="mt-1 text-xs text-red-600">{errors.pincode.message}</p>}
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-sm font-medium text-ink-700">Phone</label>
-                  <Input placeholder="9876543210" maxLength={10} {...register('phone')} />
-                  {errors.phone && <p className="mt-1 text-xs text-red-600">{errors.phone.message}</p>}
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Payment */}
-          <section className="rounded-xl border border-ink-200 bg-white p-6">
-            <h2 className="flex items-center gap-2 font-bold text-ink-900"><CreditCard className="h-5 w-5 text-brand-600" /> Payment</h2>
-            <div className="mt-4 space-y-3">
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-brand-500 bg-brand-50 p-4">
-                <input type="radio" name="payment" defaultChecked className="accent-brand-600" />
-                <div>
-                  <p className="text-sm font-semibold text-ink-900">Razorpay (UPI, Cards, Netbanking)</p>
-                  <p className="text-xs text-ink-500">Simulated mode until keys are configured</p>
-                </div>
-              </label>
-              <label className="flex cursor-not-allowed items-center gap-3 rounded-lg border border-ink-200 p-4 opacity-60">
-                <input type="radio" name="payment" disabled className="accent-brand-600" />
-                <div>
-                  <p className="text-sm font-semibold text-ink-900">Cash on Delivery</p>
-                  <p className="text-xs text-ink-500">Coming soon</p>
-                </div>
-              </label>
-            </div>
-          </section>
+      {processing ? (
+        <div className="flex flex-col items-center rounded-xl border border-ink-200 bg-white py-20">
+          <Loading label={STAGE_LABELS[stage as keyof typeof STAGE_LABELS] ?? 'Processing…'} />
         </div>
+      ) : (
+        <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
+          <div className="space-y-6">
+            {/* Items */}
+            <section className="rounded-xl border border-ink-200 bg-white p-6">
+              <h2 className="font-bold text-ink-900">Items ({lines.length})</h2>
+              <ul className="mt-4 divide-y divide-ink-100">
+                {lines.map(({ product, quantity }) => (
+                  <li key={product.id} className="flex items-center gap-4 py-3">
+                    <img src={product.imageUrl} alt={product.name} className="h-14 w-14 rounded-lg object-cover" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-ink-900">{product.name}</p>
+                      <p className="text-xs text-ink-500">Qty {quantity} · {formatPrice(product.price)} each</p>
+                    </div>
+                    <span className="text-sm font-semibold">{formatPrice(product.price * quantity)}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-500">
+                Prices and stock are re-verified with the catalog when you place the order —
+                the amounts shown are estimates until then.
+              </p>
+            </section>
 
-        {/* Summary */}
-        <aside className="h-fit rounded-xl border border-ink-200 bg-white p-6">
-          <h2 className="font-bold text-ink-900">Order summary</h2>
-          <ul className="mt-4 space-y-3">
-            {lines.map(({ product, quantity }) => (
-              <li key={product.id} className="flex items-center gap-3 text-sm">
-                <img src={product.imageUrl} alt={product.name} className="h-12 w-12 rounded-md object-cover" />
-                <div className="flex-1">
-                  <p className="font-medium text-ink-900 line-clamp-1">{product.name}</p>
-                  <p className="text-xs text-ink-500">Qty {quantity}</p>
+            {/* Payment method — simulated provider only */}
+            <section className="rounded-xl border border-ink-200 bg-white p-6">
+              <h2 className="flex items-center gap-2 font-bold text-ink-900">
+                <CreditCard className="h-5 w-5 text-brand-600" /> Payment
+              </h2>
+              <label className="mt-4 flex cursor-default items-center gap-3 rounded-lg border border-brand-500 bg-brand-50 p-4">
+                <input type="radio" checked readOnly className="accent-brand-600" />
+                <div>
+                  <p className="text-sm font-semibold text-ink-900">Simulated payment (test mode)</p>
+                  <p className="text-xs text-ink-500">
+                    The backend payment provider is in simulation — verify returns a test
+                    outcome. No real money is charged. Razorpay checkout comes later.
+                  </p>
                 </div>
-                <span className="font-medium">{formatPrice(product.price * quantity)}</span>
-              </li>
-            ))}
-          </ul>
-          <dl className="mt-4 space-y-2 border-t border-ink-200 pt-4 text-sm">
-            <div className="flex justify-between"><dt className="text-ink-500">Subtotal</dt><dd>{formatPrice(subtotal)}</dd></div>
-            <div className="flex justify-between"><dt className="text-ink-500">Shipping</dt><dd>{shipping === 0 ? 'Free' : formatPrice(shipping)}</dd></div>
-            <div className="flex justify-between text-base font-bold"><dt>Total</dt><dd>{formatPrice(total)}</dd></div>
-          </dl>
-          <Button type="submit" size="lg" className="mt-6 w-full">
-            <Lock className="h-4 w-4" /> Place order
-          </Button>
-          <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-400">
-            <Lock className="h-3 w-3" /> Secure checkout — payments processed by Razorpay
-          </p>
-        </aside>
-      </form>
+              </label>
+            </section>
+          </div>
+
+          {/* Summary */}
+          <aside className="h-fit rounded-xl border border-ink-200 bg-white p-6">
+            <h2 className="font-bold text-ink-900">Order summary</h2>
+            <dl className="mt-4 space-y-2.5 text-sm">
+              <div className="flex justify-between"><dt className="text-ink-500">Subtotal</dt><dd className="font-medium">{formatPrice(subtotal)}</dd></div>
+              <div className="flex justify-between"><dt className="text-ink-500">Order total (final at placement)</dt><dd className="font-bold">{formatPrice(subtotal)}</dd></div>
+            </dl>
+            <Button size="lg" className="mt-6 w-full" onClick={onPlaceOrder} disabled={processing}>
+              <Lock className="h-4 w-4" /> Place order &amp; pay
+            </Button>
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-400">
+              <Lock className="h-3 w-3" /> Orders are idempotent — safe to retry
+            </p>
+          </aside>
+        </div>
+      )}
     </div>
   )
 }

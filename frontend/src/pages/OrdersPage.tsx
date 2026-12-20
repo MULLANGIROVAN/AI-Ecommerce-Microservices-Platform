@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Package, ChevronDown, ChevronUp } from 'lucide-react'
-import { MOCK_ORDERS } from '@/data/mock'
+import { getMyOrders, cancelOrder, CUSTOMER_CANCELLABLE } from '@/services/orders'
+import { getMyPayments, type PaymentPage } from '@/services/payments'
 import { formatDate, formatPrice } from '@/utils/format'
 import { useAuth } from '@/context/AuthContext'
 import { SectionHeading } from '@/components/common/SectionHeading'
+import { Loading } from '@/components/common/Loading'
+import { ErrorState } from '@/components/common/ErrorState'
 import { cn } from '@/lib/utils'
+import type { Order, Payment } from '@/types'
 
 const STATUS_STYLES: Record<string, string> = {
   DELIVERED: 'bg-brand-100 text-brand-800',
@@ -18,9 +22,55 @@ const STATUS_STYLES: Record<string, string> = {
   CANCELLED: 'bg-red-100 text-red-800',
 }
 
+const PAYMENT_STYLES: Record<string, string> = {
+  SUCCESS: 'bg-emerald-100 text-emerald-800',
+  PENDING: 'bg-amber-100 text-amber-800',
+  INITIATED: 'bg-ink-100 text-ink-600',
+  FAILED: 'bg-red-100 text-red-800',
+  REFUND_PENDING: 'bg-amber-100 text-amber-800',
+  REFUNDED: 'bg-blue-100 text-blue-800',
+}
+
 export function OrdersPage() {
   const { isAuthenticated } = useAuth()
+  const [orders, setOrders] = useState<Order[] | null>(null)
+  const [payments, setPayments] = useState<Map<string, Payment>>(new Map())
+  const [error, setError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState<string | null>(null)
+  const [cancelling, setCancelling] = useState<string | null>(null)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    setError(null)
+    try {
+      const [o, p] = await Promise.all([getMyOrders(), getMyPayments(0, 100)])
+      setOrders(o)
+      const map = new Map<string, Payment>()
+      for (const pay of (p as PaymentPage).content) map.set(pay.orderId, pay)
+      setPayments(map)
+    } catch {
+      setError('Could not load your orders. Please try again.')
+      setOrders([])
+    }
+  }, [])
+
+  useEffect(() => {
+    if (isAuthenticated) void load()
+  }, [isAuthenticated, load])
+
+  const onCancel = async (order: Order) => {
+    if (!window.confirm(`Cancel order ${order.id.slice(0, 8)}? Reserved stock will be released.`)) return
+    setCancelling(order.id)
+    setCancelError(null)
+    try {
+      await cancelOrder(order.id)
+      await load()
+    } catch {
+      setCancelError(`Could not cancel order ${order.id.slice(0, 8)} — it may no longer be cancellable.`)
+    } finally {
+      setCancelling(null)
+    }
+  }
 
   if (!isAuthenticated) {
     return (
@@ -39,7 +89,15 @@ export function OrdersPage() {
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
       <SectionHeading title="My orders" subtitle="Track and review your purchases" />
 
-      {MOCK_ORDERS.length === 0 ? (
+      {cancelError && (
+        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{cancelError}</div>
+      )}
+
+      {error ? (
+        <ErrorState message={error} onRetry={load} />
+      ) : orders === null ? (
+        <Loading label="Loading your orders…" />
+      ) : orders.length === 0 ? (
         <div className="rounded-xl border border-dashed border-ink-300 bg-white py-20 text-center">
           <p className="text-lg font-medium text-ink-700">No orders yet</p>
           <Link to="/products" className="mt-4 inline-block text-sm font-medium text-brand-700 hover:underline">
@@ -48,8 +106,10 @@ export function OrdersPage() {
         </div>
       ) : (
         <div className="space-y-4">
-          {MOCK_ORDERS.map((order) => {
+          {orders.map((order) => {
             const open = expanded === order.id
+            const payment = payments.get(order.id)
+            const cancellable = CUSTOMER_CANCELLABLE.has(order.status)
             return (
               <div key={order.id} className="overflow-hidden rounded-xl border border-ink-200 bg-white">
                 <button
@@ -58,30 +118,61 @@ export function OrdersPage() {
                   className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
                 >
                   <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
-                    <span className="font-mono text-sm font-semibold text-ink-900">#{order.id.replace('ord_mock_', 'MOCK-')}</span>
+                    <Link
+                      to={`/orders/${order.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="font-mono text-sm font-semibold text-brand-700 hover:underline"
+                    >
+                      #{order.id.slice(0, 8)}
+                    </Link>
                     <span className="text-sm text-ink-500">{formatDate(order.createdAt)}</span>
                     <span className="text-sm text-ink-500">{order.items.reduce((s, i) => s + i.quantity, 0)} items</span>
+                    {payment && (
+                      <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', PAYMENT_STYLES[payment.status] ?? 'bg-ink-100 text-ink-700')}>
+                        Payment: {payment.status.replace(/_/g, ' ')}
+                        {payment.simulated ? ' (sim)' : ''}
+                      </span>
+                    )}
                     <span className={cn('rounded-full px-2.5 py-0.5 text-xs font-semibold', STATUS_STYLES[order.status] ?? 'bg-ink-100 text-ink-700')}>
                       {order.status.replace(/_/g, ' ')}
                     </span>
                   </div>
                   <div className="flex items-center gap-4">
-                    <span className="font-bold text-ink-900">{formatPrice(order.totalAmount)}</span>
+                    <span className="font-bold text-ink-900">{formatPrice(Number(order.totalAmount))}</span>
                     {open ? <ChevronUp className="h-4 w-4 text-ink-400" /> : <ChevronDown className="h-4 w-4 text-ink-400" />}
                   </div>
                 </button>
                 {open && (
                   <div className="border-t border-ink-100 px-5 py-4">
                     <ul className="divide-y divide-ink-100">
-                      {order.items.map((item, i) => (
-                        <li key={i} className="flex items-center justify-between py-2.5 text-sm">
-                          <span className="text-ink-700">{item.productName} <span className="text-ink-400">× {item.quantity}</span></span>
-                          <span className="font-medium text-ink-900">{formatPrice(item.subtotal)}</span>
+                      {order.items.map((item) => (
+                        <li key={item.productId} className="flex items-center justify-between py-2.5 text-sm">
+                          <span className="text-ink-700">
+                            {item.productName} <span className="text-ink-400">× {item.quantity}</span>
+                          </span>
+                          <span className="font-medium text-ink-900">{formatPrice(Number(item.subtotal))}</span>
                         </li>
                       ))}
                     </ul>
-                    <div className="mt-3 flex justify-end text-sm font-bold text-ink-900">
-                      Total: {formatPrice(order.totalAmount)}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <span className="text-sm font-bold text-ink-900">
+                        Total: {formatPrice(Number(order.totalAmount))}
+                      </span>
+                      <div className="flex items-center gap-3">
+                        {cancellable && (
+                          <button
+                            type="button"
+                            onClick={() => onCancel(order)}
+                            disabled={cancelling === order.id}
+                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                          >
+                            {cancelling === order.id ? 'Cancelling…' : 'Cancel order'}
+                          </button>
+                        )}
+                        <Link to={`/orders/${order.id}`} className="text-xs font-semibold text-brand-700 hover:underline">
+                          Details →
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -90,9 +181,6 @@ export function OrdersPage() {
           })}
         </div>
       )}
-      <p className="mt-6 text-center text-xs text-ink-400">
-        Mock order data — real orders come from GET /api/orders/my-orders once auth is connected.
-      </p>
     </div>
   )
 }

@@ -55,16 +55,32 @@ export interface Order {
   items: OrderItem[]
 }
 
+// Mirrors payment-service toResponse() — the authoritative payment record.
+export type PaymentStatus =
+  | 'INITIATED'
+  | 'PENDING'
+  | 'SUCCESS'
+  | 'FAILED'
+  | 'REFUND_PENDING'
+  | 'REFUNDED'
+
 export interface Payment {
   id: string
   orderId: string
+  userEmail: string
   amount: number
   currency: string
-  status: 'INITIATED' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'REFUND_PENDING' | 'REFUNDED'
-  paymentMethod?: string
+  paymentMethod?: string | null
   provider: string
-  simulated: boolean
+  providerOrderId?: string | null
+  providerPaymentId?: string | null
+  status: PaymentStatus
+  failureReason?: string | null
+  refundAmount?: number | null
+  refundedAmount?: number | null
   createdAt: string
+  updatedAt: string
+  simulated: boolean
 }
 
 export interface AuthTokens {

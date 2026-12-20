@@ -10,6 +10,7 @@ import { ProductDetailsPage } from '@/pages/ProductDetailsPage'
 import { CartPage } from '@/pages/CartPage'
 import { CheckoutPage } from '@/pages/CheckoutPage'
 import { OrdersPage } from '@/pages/OrdersPage'
+import { OrderDetailPage } from '@/pages/OrderDetailPage'
 import { ProfilePage } from '@/pages/ProfilePage'
 import { AdminPage } from '@/pages/AdminPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
@@ -33,6 +34,10 @@ export function AppRoutes() {
           <Route
             path="/orders"
             element={<ProtectedRoute><OrdersPage /></ProtectedRoute>}
+          />
+          <Route
+            path="/orders/:id"
+            element={<ProtectedRoute><OrderDetailPage /></ProtectedRoute>}
           />
           <Route
             path="/profile"
