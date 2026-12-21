@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, SearchX } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, SearchX, Sparkles, ArrowRight } from 'lucide-react'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useProductCatalogue } from '@/hooks/useProductCatalogue'
+import { useRecommendations } from '@/hooks/useRecommendations'
+import { useAuth } from '@/context/AuthContext'
 import { ProductCard } from '@/components/common/ProductCard'
+import { RecommendationSection } from '@/components/common/RecommendationSection'
 import { SectionHeading } from '@/components/common/SectionHeading'
 import { ErrorState } from '@/components/common/ErrorState'
 import { Loading } from '@/components/common/Loading'
@@ -16,6 +19,9 @@ const SORT_OPTIONS = [
   { value: 'price-desc', label: 'Price: High to Low', sortBy: 'price', sortDirection: 'desc' },
   { value: 'name', label: 'Name: A to Z', sortBy: 'name', sortDirection: 'asc' },
   { value: 'newest', label: 'Newest', sortBy: 'newest', sortDirection: 'desc' },
+  // Not a catalogue sort — switches the page into recommendation mode
+  // (navbar "Recommended" link lands here via ?sort=recommended).
+  { value: 'recommended', label: 'Recommended for you', sortBy: undefined, sortDirection: undefined },
 ] as const
 
 const PAGE_SIZE = 12
@@ -28,6 +34,7 @@ export function ProductsPage() {
 
   const category = params.get('category') ?? ''
   const sort = params.get('sort') ?? 'featured'
+  const isRecommended = sort === 'recommended'
   const minPrice = params.get('minPrice')
   const maxPrice = params.get('maxPrice')
   const inStock = params.get('inStock') === 'true'
@@ -50,8 +57,10 @@ export function ProductsPage() {
     [debouncedQuery, category, minPrice, maxPrice, inStock, sortOpt, page],
   )
 
+  const { isAuthenticated } = useAuth()
   const { products, totalElements, totalPages, loading, error, usingFallback, reload } =
-    useProductCatalogue(apiQuery)
+    useProductCatalogue(apiQuery, !isRecommended)
+  const recommended = useRecommendations('personalized', { limit: 24 })
 
   useEffect(() => {
     getCategories().then(setCategories).catch(() => setCategories([]))
@@ -70,6 +79,52 @@ export function ProductsPage() {
     if (p <= 0) next.delete('page')
     else next.set('page', String(p))
     setParams(next, { replace: true })
+  }
+
+  // Recommendation mode (?sort=recommended): the catalogue filters and
+  // pagination don't apply — show engine picks instead. Guests get a
+  // sign-in prompt since the recommendations API requires a JWT.
+  if (isRecommended) {
+    return (
+      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
+        {!isAuthenticated ? (
+          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-ink-300 bg-white px-6 py-16 text-center">
+            <Sparkles className="h-10 w-10 text-brand-500" />
+            <h2 className="text-xl font-bold text-ink-900">Recommended for you</h2>
+            <p className="max-w-md text-sm text-ink-500">
+              Sign in and our recommendation engine tailors suggestions to your orders.
+            </p>
+            <Link
+              to="/login"
+              className="mt-2 inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700"
+            >
+              Sign in <ArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        ) : (
+          <RecommendationSection
+            title="Recommended for you"
+            subtitle="Picked for your account based on your order history"
+            products={recommended.products}
+            loading={recommended.loading}
+            error={recommended.error}
+            empty={recommended.empty}
+            fallback={
+              <div className="rounded-xl border border-dashed border-ink-300 bg-ink-50 px-6 py-10 text-center">
+                <p className="text-sm text-ink-500">
+                  {recommended.error
+                    ? 'Recommendations are unavailable right now — browse the catalog instead.'
+                    : 'No personalized picks yet — place an order and we will learn your taste.'}
+                </p>
+                <Link to="/products" className="mt-3 inline-block text-sm font-medium text-brand-700 hover:underline">
+                  Browse all products →
+                </Link>
+              </div>
+            }
+          />
+        )}
+      </div>
+    )
   }
 
   return (

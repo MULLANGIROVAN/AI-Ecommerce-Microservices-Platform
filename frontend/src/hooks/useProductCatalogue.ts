@@ -75,7 +75,7 @@ function isSearchUnavailable(e: unknown): boolean {
   return false
 }
 
-export function useProductCatalogue(query: SearchQuery): CatalogueState {
+export function useProductCatalogue(query: SearchQuery, enabled = true): CatalogueState {
   const [state, setState] = useState<Omit<CatalogueState, 'reload'>>({
     products: [],
     totalElements: 0,
@@ -89,6 +89,10 @@ export function useProductCatalogue(query: SearchQuery): CatalogueState {
   const seq = useRef(0)
 
   const load = useCallback(async () => {
+    if (!enabled) {
+      setState((s) => ({ ...s, loading: false }))
+      return
+    }
     const id = ++seq.current
     setState((s) => ({ ...s, loading: true, error: null }))
     const page = query.page ?? 0
@@ -138,7 +142,7 @@ export function useProductCatalogue(query: SearchQuery): CatalogueState {
         }
       }
     }
-  }, [query]) // eslint-disable-line react-hooks/exhaustive-deps -- query is a memoized object upstream
+  }, [query, enabled]) // eslint-disable-line react-hooks/exhaustive-deps -- query is a memoized object upstream
 
   useEffect(() => {
     void load()
