@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Minus, Plus, ShoppingCart, Truck, ShieldCheck, RotateCcw } from 'lucide-react'
 import { getProductById, getProductsByCategory } from '@/services/products'
+import { useRecommendations } from '@/hooks/useRecommendations'
+import { useAuth } from '@/context/AuthContext'
 import { ProductCard } from '@/components/common/ProductCard'
+import { RecommendationSection } from '@/components/common/RecommendationSection'
 import { SectionHeading } from '@/components/common/SectionHeading'
 import { Loading as LoadingSpinner } from '@/components/common/Loading'
 import { useCart } from '@/context/CartContext'
@@ -14,11 +17,15 @@ export function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>()
   const productId = id && /^\d+$/.test(id) ? Number(id) : null
   const { addItem } = useCart()
+  const { isAuthenticated } = useAuth()
   const [product, setProduct] = useState<Product | null>(null)
   const [related, setRelated] = useState<Product[]>([])
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading')
   const [quantity, setQuantity] = useState(1)
   const [added, setAdded] = useState(false)
+
+  const similar = useRecommendations('similar', { productId: productId ?? undefined, limit: 8 })
+  const fbt = useRecommendations('fbt', { productId: productId ?? undefined, limit: 4 })
 
   useEffect(() => {
     if (productId == null) {
@@ -153,6 +160,35 @@ export function ProductDetailsPage() {
           </div>
         </div>
       </div>
+
+      {/* AI recommendations — authenticated customers only; guests keep the
+          same-category fallback below (real catalog data, not mock). */}
+      {isAuthenticated && productId != null && (
+        <>
+          <div className="mt-16">
+            <RecommendationSection
+              title="Similar products"
+              subtitle="Picked by the recommendation engine"
+              products={similar.products}
+              loading={similar.loading}
+              error={similar.error}
+              empty={similar.empty}
+              fallback={null}
+            />
+          </div>
+          <div className="mt-12">
+            <RecommendationSection
+              title="Frequently bought together"
+              subtitle="Often purchased with this item"
+              products={fbt.products}
+              loading={fbt.loading}
+              error={fbt.error}
+              empty={fbt.empty}
+              fallback={null}
+            />
+          </div>
+        </>
+      )}
 
       {related.length > 0 && (
         <section className="mt-16">

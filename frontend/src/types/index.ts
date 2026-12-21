@@ -92,3 +92,23 @@ export interface ApiErrorBody {
   error?: string
   message?: string
 }
+
+// AI Recommendation Service contract (verified against schemas.py):
+//   {algorithm, scope: 'catalog'|'user'|'global',
+//    items: [{product_id, name, category, price, score, reason}]}
+// NOTE: snake_case fields and partial product data — items are hydrated
+// into full Product objects via product-service before rendering.
+export interface RecommendationItem {
+  product_id: number
+  name: string | null
+  category: string | null
+  price: number | null
+  score: number
+  reason: string
+}
+
+export interface RecommendationList {
+  algorithm: string
+  scope: 'catalog' | 'user' | 'global'
+  items: RecommendationItem[]
+}
