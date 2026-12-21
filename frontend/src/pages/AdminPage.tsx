@@ -1,107 +1,86 @@
 import { useState } from 'react'
-import { LayoutDashboard, Package, ShoppingCart, Users, Search, Sparkles } from 'lucide-react'
-import { MOCK_PRODUCTS } from '@/data/mock'
-import { formatPrice } from '@/utils/format'
+import {
+  LayoutDashboard, Package, Warehouse, ShoppingCart, CreditCard, Users, ShieldAlert,
+} from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
-import { SectionHeading } from '@/components/common/SectionHeading'
+import { AdminOverview } from '@/components/admin/AdminOverview'
+import { AdminProducts } from '@/components/admin/AdminProducts'
+import { AdminInventory } from '@/components/admin/AdminInventory'
+import { AdminOrders } from '@/components/admin/AdminOrders'
+import { AdminPayments } from '@/components/admin/AdminPayments'
+import { AdminUnsupported } from '@/components/admin/AdminUnsupported'
 import { cn } from '@/lib/utils'
 
-// Phase 1 placeholder — real admin data comes from the admin-gated
-// endpoints (GET /api/orders, product CRUD) once auth is connected.
-const STATS = [
-  { label: 'Total products', value: '8', icon: Package, trend: 'mock catalog' },
-  { label: 'Orders today', value: '—', icon: ShoppingCart, trend: 'awaiting API' },
-  { label: 'Registered users', value: '—', icon: Users, trend: 'awaiting API' },
-  { label: 'Search index', value: '—', icon: Search, trend: 'ES offline' },
+type AdminTab = 'overview' | 'products' | 'inventory' | 'orders' | 'payments' | 'users'
+
+const TABS: { id: AdminTab; label: string; icon: typeof Package }[] = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'products', label: 'Products', icon: Package },
+  { id: 'inventory', label: 'Inventory', icon: Warehouse },
+  { id: 'orders', label: 'Orders', icon: ShoppingCart },
+  { id: 'payments', label: 'Payments', icon: CreditCard },
+  { id: 'users', label: 'Users', icon: Users },
 ]
 
 export function AdminPage() {
-  const { isAuthenticated } = useAuth()
-  const [tab, setTab] = useState<'overview' | 'products'>('overview')
+  const { user } = useAuth()
+  const [tab, setTab] = useState<AdminTab>('overview')
 
-  if (!isAuthenticated) {
+  // UX gate only — ProtectedRoute already redirects non-admins and every
+  // backend call re-checks the JWT role independently.
+  if (user?.role !== 'ADMIN') {
     return (
       <div className="mx-auto max-w-7xl px-4 py-24 text-center">
-        <LayoutDashboard className="mx-auto h-16 w-16 text-ink-300" />
+        <ShieldAlert className="mx-auto h-16 w-16 text-ink-300" />
         <h1 className="mt-4 text-2xl font-bold text-ink-900">Admin access required</h1>
-        <p className="mt-2 text-sm text-ink-500">Sign in with an ADMIN account to manage the platform.</p>
+        <p className="mt-2 text-sm text-ink-500">
+          This area is restricted to ADMIN accounts.
+        </p>
       </div>
     )
   }
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <SectionHeading title="Admin dashboard" subtitle="Platform overview and management" />
-
-      <div className="mb-8 flex gap-2">
-        {(['overview', 'products'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => setTab(t)}
-            className={cn(
-              'rounded-lg px-4 py-2 text-sm font-medium capitalize transition-colors',
-              tab === t ? 'bg-ink-900 text-white' : 'bg-white text-ink-600 hover:bg-ink-100 border border-ink-200',
-            )}
-          >
-            {t}
-          </button>
-        ))}
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Admin dashboard</h1>
+        <p className="mt-1 text-sm text-ink-500">Platform overview and management</p>
       </div>
 
-      {tab === 'overview' && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STATS.map(({ label, value, icon: Icon, trend }) => (
-            <div key={label} className="rounded-xl border border-ink-200 bg-white p-5">
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium text-ink-500">{label}</span>
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><Icon className="h-4 w-4" /></span>
-              </div>
-              <p className="mt-3 text-2xl font-bold text-ink-900">{value}</p>
-              <p className="mt-1 text-xs text-ink-400">{trend}</p>
-            </div>
+      <div className="grid gap-8 lg:grid-cols-[220px_1fr]">
+        {/* Sidebar */}
+        <nav className="flex gap-1 overflow-x-auto lg:flex-col lg:overflow-visible">
+          {TABS.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              className={cn(
+                'flex items-center gap-2.5 whitespace-nowrap rounded-lg px-4 py-2.5 text-sm font-medium transition-colors',
+                tab === id
+                  ? 'bg-ink-900 text-white'
+                  : 'text-ink-600 hover:bg-ink-100',
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              {label}
+            </button>
           ))}
-        </div>
-      )}
+        </nav>
 
-      {tab === 'products' && (
-        <div className="overflow-hidden rounded-xl border border-ink-200 bg-white">
-          <table className="w-full text-sm">
-            <thead className="border-b border-ink-200 bg-ink-50 text-left text-xs font-semibold uppercase tracking-wider text-ink-500">
-              <tr>
-                <th className="px-5 py-3">Product</th>
-                <th className="px-5 py-3">Category</th>
-                <th className="px-5 py-3">Price</th>
-                <th className="px-5 py-3">Stock</th>
-                <th className="px-5 py-3">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-ink-100">
-              {MOCK_PRODUCTS.map((p) => (
-                <tr key={p.id} className="hover:bg-ink-50">
-                  <td className="px-5 py-3 font-medium text-ink-900">{p.name}</td>
-                  <td className="px-5 py-3 text-ink-500">{p.category}</td>
-                  <td className="px-5 py-3 font-medium">{formatPrice(p.price)}</td>
-                  <td className="px-5 py-3">
-                    <span className={cn('font-medium', p.stockQuantity === 0 ? 'text-red-600' : p.stockQuantity < 10 ? 'text-amber-600' : 'text-brand-700')}>
-                      {p.stockQuantity}
-                    </span>
-                  </td>
-                  <td className="px-5 py-3">
-                    <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', p.stockQuantity > 0 ? 'bg-brand-100 text-brand-800' : 'bg-red-100 text-red-800')}>
-                      {p.stockQuantity > 0 ? 'Active' : 'Out of stock'}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="min-w-0">
+          {tab === 'overview' && <AdminOverview />}
+          {tab === 'products' && <AdminProducts />}
+          {tab === 'inventory' && <AdminInventory />}
+          {tab === 'orders' && <AdminOrders />}
+          {tab === 'payments' && <AdminPayments />}
+          {tab === 'users' && (
+            <AdminUnsupported
+              title="User management"
+              detail="The user service has no admin user-listing endpoint — profiles are readable only by owner or per-ID (admin sees private fields of a known ID). No enumeration, deletion, or role-change APIs exist."
+            />
+          )}
         </div>
-      )}
-
-      <div className="mt-6 flex items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
-        <Sparkles className="h-4 w-4" />
-        Phase 1 — real admin APIs (orders, product CRUD, stock) connect in Phase 2/3 behind the ADMIN role.
       </div>
     </div>
   )

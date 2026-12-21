@@ -47,6 +47,32 @@ export async function getProductsByCategory(category: string): Promise<Product[]
   return res.data
 }
 
+// --- Admin operations (require role=ADMIN — enforced by gateway AND
+// product-service's own JWT filter) ------------------------------------
+
+export interface ProductRequest {
+  name: string
+  description?: string
+  price: number
+  stockQuantity: number
+  category: string
+  imageUrl?: string
+}
+
+export async function createProduct(request: ProductRequest): Promise<Product> {
+  const res = await api.post<Product>('/api/products', request)
+  return res.data
+}
+
+export async function updateProduct(id: number, request: ProductRequest): Promise<Product> {
+  const res = await api.put<Product>(`/api/products/${id}`, request)
+  return res.data
+}
+
+export async function deleteProduct(id: number): Promise<void> {
+  await api.delete(`/api/products/${id}`)
+}
+
 // No categories endpoint exists — derive the list by paging through products.
 // Cached for the session; catalog changes require a reload to appear.
 let categoriesCache: string[] | null = null
