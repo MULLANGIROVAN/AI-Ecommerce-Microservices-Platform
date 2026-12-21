@@ -20,11 +20,36 @@ export interface PagedResponse<T> {
   size: number
 }
 
+// User Service profile DTO (verified against user.service.js toProfileResponse).
+// `email` and the private fields are only returned for the owner (or ADMIN);
+// there are no firstName/lastName fields — the backend stores `fullName`.
 export interface UserProfile {
-  email: string
-  firstName?: string
-  lastName?: string
+  id: string
+  fullName: string
+  imageUrl?: string | null
+  city?: string | null
+  country?: string | null
+  createdAt?: string
+  // Private fields (owner-only responses):
+  email?: string
+  phone?: string | null
+  address?: string | null
+  state?: string | null
+  postalCode?: string | null
+  updatedAt?: string
+}
+
+// Writable profile fields — mirrors PROFILE_FIELDS in user.service.js.
+// Email/role are never accepted from the client.
+export interface ProfileRequest {
+  fullName: string
   phone?: string
+  address?: string
+  city?: string
+  state?: string
+  country?: string
+  postalCode?: string
+  imageUrl?: string
 }
 
 export type OrderStatus =
