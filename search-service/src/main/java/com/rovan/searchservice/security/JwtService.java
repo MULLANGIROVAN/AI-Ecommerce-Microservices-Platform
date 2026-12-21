@@ -26,8 +26,6 @@ public class JwtService {
     public Claims extractClaims(String token) {
         return Jwts.parser()
                 .verifyWith(getSigningKey())
-                .require("exp", java.util.Date.class)
-                .require("sub", String.class)
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
@@ -35,8 +33,11 @@ public class JwtService {
 
     public boolean isTokenValid(String token) {
         try {
-            extractClaims(token);
-            return true;
+            // jjwt's require(name, Class) compares the claim to the class
+            // object, not a type check — inspect claims instead. jjwt
+            // already enforces signature and exp at parse time.
+            Claims claims = extractClaims(token);
+            return claims.getExpiration() != null && claims.getSubject() != null;
         } catch (Exception e) {
             return false;
         }
