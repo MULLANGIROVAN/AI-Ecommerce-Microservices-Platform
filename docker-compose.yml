@@ -223,6 +223,27 @@ services:
         condition: service_started
     networks: [ecommerce]
 
+  cart-service:
+    build: ./cart-service
+    restart: unless-stopped
+    environment:
+      PORT: "8089"
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/ecommerce_cart
+      JWT_SECRET: ${JWT_SECRET}
+      PRODUCT_SERVICE_URL: http://product-service:8082
+      EUREKA_HOST: eureka-server
+      EUREKA_PORT: "8761"
+      EUREKA_INSTANCE_HOST: cart-service
+      EUREKA_INSTANCE_IP: cart-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka-server:
+        condition: service_started
+      product-service:
+        condition: service_started
+    networks: [ecommerce]
+
   # ---------- Python services ----------
   notification-service:
     build: ./notification-service

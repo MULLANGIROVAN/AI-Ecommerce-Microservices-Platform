@@ -173,6 +173,7 @@ AI-Ecommerce-Microservices/
 ├── user-service/
 ├── order-service/
 ├── payment-service/
+├── cart-service/
 ├── notification-service/
 ├── search-service/
 ├── ai-recommendation-service/

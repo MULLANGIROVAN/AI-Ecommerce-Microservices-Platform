@@ -5,3 +5,4 @@ CREATE DATABASE ecommerce_user;
 CREATE DATABASE ecommerce_order;
 CREATE DATABASE ecommerce_payment;
 CREATE DATABASE ecommerce_notification;
+CREATE DATABASE ecommerce_cart;

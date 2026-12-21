@@ -1,0 +1,25 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// One row per (user, product). Identity comes from the verified JWT
+// subject — never the request body. Prices are NOT stored here: the
+// cart hydrates live product data from product-service on every read
+// so stale prices can never reach checkout.
+model CartItem {
+  id        String   @id @default(uuid())
+  userEmail String
+  productId Int
+  quantity  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userEmail, productId])
+  @@index([userEmail])
+  @@map("cart_items")
+}
