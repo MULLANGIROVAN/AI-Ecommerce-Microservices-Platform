@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Search } from 'lucide-react'
-import api, { normalizeError } from '@/services/api'
+import { getPayment } from '@/services/payments'
+import { normalizeError } from '@/services/api'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatPrice, formatDate } from '@/utils/format'
@@ -22,8 +23,12 @@ export function AdminPayments() {
     setError(null)
     setPayment(null)
     try {
-      const res = await api.get<Payment>(`/api/payments/${encodeURIComponent(trimmed)}`)
-      setPayment(res.data)
+      const found = await getPayment(trimmed)
+      if (!found) {
+        setError('Payment not found or not accessible.')
+      } else {
+        setPayment(found)
+      }
     } catch (e) {
       setError(normalizeError(e).message)
     } finally {

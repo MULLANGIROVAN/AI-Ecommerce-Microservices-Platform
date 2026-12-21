@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import { Navbar } from '@/components/layout/Navbar'
 import { Footer } from '@/components/layout/Footer'
@@ -13,14 +14,18 @@ import { OrdersPage } from '@/pages/OrdersPage'
 import { OrderDetailPage } from '@/pages/OrderDetailPage'
 import { NotificationsPage } from '@/pages/NotificationsPage'
 import { ProfilePage } from '@/pages/ProfilePage'
-import { AdminPage } from '@/pages/AdminPage'
+// Admin dashboard is code-split — it's a heavy, role-gated section most
+// visitors never load.
+const AdminPage = lazy(() => import('@/pages/AdminPage').then((m) => ({ default: m.AdminPage })))
 import { NotFoundPage } from '@/pages/NotFoundPage'
+import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 
 export function AppRoutes() {
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
       <main className="flex-1">
+        <ErrorBoundary>
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route path="/login" element={<GuestRoute><LoginPage /></GuestRoute>} />
@@ -50,10 +55,17 @@ export function AppRoutes() {
           />
           <Route
             path="/admin"
-            element={<ProtectedRoute role="ADMIN"><AdminPage /></ProtectedRoute>}
+            element={
+              <ProtectedRoute role="ADMIN">
+                <Suspense fallback={null}>
+                  <AdminPage />
+                </Suspense>
+              </ProtectedRoute>
+            }
           />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </ErrorBoundary>
       </main>
       <Footer />
     </div>

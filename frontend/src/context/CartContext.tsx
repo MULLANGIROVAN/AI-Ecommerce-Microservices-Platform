@@ -16,6 +16,15 @@ interface CartState {
   clear: () => void
 }
 
+// Pure totals — display math only; the backend re-prices everything
+// authoritatively at order time.
+export function cartTotals(lines: CartLine[]): { count: number; subtotal: number } {
+  return {
+    count: lines.reduce((sum, l) => sum + l.quantity, 0),
+    subtotal: lines.reduce((sum, l) => sum + l.product.price * l.quantity, 0),
+  }
+}
+
 const CartContext = createContext<CartState | null>(null)
 const STORAGE_KEY = 'ecom.cart'
 
@@ -59,8 +68,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clear = useCallback(() => setLines([]), [])
 
   const value = useMemo<CartState>(() => {
-    const count = lines.reduce((sum, l) => sum + l.quantity, 0)
-    const subtotal = lines.reduce((sum, l) => sum + l.product.price * l.quantity, 0)
+    const { count, subtotal } = cartTotals(lines)
     return { lines, count, subtotal, addItem, removeItem, setQuantity, clear }
   }, [lines, addItem, removeItem, setQuantity, clear])
 
