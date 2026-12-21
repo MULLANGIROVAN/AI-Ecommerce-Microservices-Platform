@@ -5,6 +5,7 @@ import { Logo } from '@/components/common/Logo'
 import { SearchBar } from '@/components/common/SearchBar'
 import { CartButton } from '@/components/common/CartButton'
 import { UserMenu } from '@/components/common/UserMenu'
+import { NotificationBell } from '@/components/common/NotificationBell'
 import { cn } from '@/lib/utils'
 
 const NAV_LINKS = [
@@ -51,12 +52,14 @@ export function Navbar() {
             <Sparkles className="h-4 w-4 text-brand-600" />
             Recommended
           </Link>
+          <NotificationBell />
           <UserMenu />
           <CartButton />
         </nav>
 
         {/* Mobile controls */}
         <div className="ml-auto flex items-center gap-1 md:hidden">
+          <NotificationBell />
           <CartButton />
           <button
             type="button"

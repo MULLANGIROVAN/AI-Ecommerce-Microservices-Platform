@@ -132,6 +132,42 @@ export interface RecommendationItem {
   reason: string
 }
 
+// Notification Service DTO (verified against schemas.py NotificationOut).
+// NOTE: snake_case on the wire — services/notifications.ts maps to this.
+// `status` is DELIVERY status (PENDING/PROCESSING/SENT/FAILED), NOT a
+// read/unread flag — the backend has no read-tracking.
+export type NotificationStatus = 'PENDING' | 'PROCESSING' | 'SENT' | 'FAILED'
+export type NotificationChannel = 'EMAIL' | 'SMS' | 'PUSH'
+export type NotificationType =
+  | 'ORDER_CONFIRMATION' | 'PAYMENT_SUCCESS' | 'PAYMENT_FAILED'
+  | 'ORDER_CANCELLED' | 'SHIPPING_UPDATE' | 'DELIVERY_CONFIRMATION'
+  | 'REFUND_CONFIRMATION' | 'GENERIC'
+
+export interface AppNotification {
+  id: string
+  userEmail: string
+  orderId: string | null
+  paymentId: string | null
+  type: NotificationType
+  channel: NotificationChannel
+  subject: string
+  message: string
+  status: NotificationStatus
+  retryCount: number
+  errorMessage: string | null
+  createdAt: string
+  updatedAt: string
+  sentAt: string | null
+}
+
+export interface NotificationPage {
+  content: AppNotification[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+}
+
 export interface RecommendationList {
   algorithm: string
   scope: 'catalog' | 'user' | 'global'
