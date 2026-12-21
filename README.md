@@ -249,6 +249,35 @@ cd AI-Ecommerce-Microservices
 
 *Check individual service configuration files for the latest port assignments.*
 
+### Docker Compose — Full Stack
+
+The entire platform (all 10 microservices, React frontend, MySQL, PostgreSQL, Elasticsearch) runs via `docker-compose.yml` at the repo root. Container host ports are offset to coexist with locally-running dev services:
+
+| Endpoint | Host port |
+|---|---:|
+| Frontend (nginx, SPA) | http://localhost:3000 |
+| API Gateway | http://localhost:9080 |
+| Eureka dashboard | http://localhost:18761 |
+
+```bash
+cp .env.example .env          # fill in dev secrets
+
+docker compose build          # build all images (first run is slow)
+docker compose up -d          # start everything
+docker compose ps             # status
+docker compose logs -f api-gateway   # follow one service's logs
+docker compose down           # stop (data volumes are kept)
+docker compose down -v        # DESTRUCTIVE: stop and delete all data
+```
+
+Notes:
+
+- Browser traffic goes through the frontend → `VITE_API_BASE_URL` (default `http://localhost:9080`) → gateway. Internal service-to-service traffic uses Docker DNS service names only.
+- One PostgreSQL container hosts one database per service (`ecommerce_product`, `ecommerce_user`, `ecommerce_order`, `ecommerce_payment`, `ecommerce_notification`); MySQL hosts `ecommerce_auth`.
+- Elasticsearch runs with security disabled (dev only). Index products via `POST /api/search/index/sync` with the `X-Internal-Token` header (internal endpoint — call it service-to-service, not from the browser).
+- Databases are empty on first boot — create an admin user via `POST /api/auth/register`, promote `role` to `ADMIN` in `auth_users`, then create products via `POST /api/products`.
+- JVM services are capped at `-Xmx512m`; the full stack idles around ~4.5 GB RAM (Docker Desktop VM ≥ 8 GB recommended).
+
 ## Future Enhancements
 
 - Complete all planned microservices.
@@ -256,7 +285,6 @@ cd AI-Ecommerce-Microservices
 - Introduce Redis caching and rate limiting.
 - Integrate Elasticsearch for product discovery.
 - Build personalized AI recommendation capabilities.
-- Containerize all services using Docker Compose.
 - Deploy the platform on AWS.
 - Implement automated CI/CD using GitHub Actions.
 - Add centralized logging, monitoring, and distributed tracing.

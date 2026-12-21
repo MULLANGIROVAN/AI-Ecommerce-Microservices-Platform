@@ -13,5 +13,8 @@ FROM eclipse-temurin:17-jre
 WORKDIR /app
 COPY --from=build /build/target/*.jar app.jar
 
+RUN useradd --create-home --uid 1001 appuser
+USER appuser
+
 EXPOSE 8084
 ENTRYPOINT ["java", "-jar", "app.jar"]

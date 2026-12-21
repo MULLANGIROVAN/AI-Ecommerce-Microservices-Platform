@@ -9,7 +9,7 @@ RUN mvn -q package -DskipTests
 # ---- Runtime stage ----
 FROM eclipse-temurin:17-jre
 WORKDIR /app
-RUN useradd --create-home --uid 1000 appuser
+RUN useradd --create-home --uid 1001 appuser
 COPY --from=build /app/target/search-service-*.jar app.jar
 USER appuser
 EXPOSE 8087
