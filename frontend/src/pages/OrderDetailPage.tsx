@@ -3,10 +3,11 @@ import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Package, CreditCard } from 'lucide-react'
 import { getOrder, cancelOrder, CUSTOMER_CANCELLABLE } from '@/services/orders'
 import { getMyPayments } from '@/services/payments'
-import { payExistingOrder } from '@/services/checkout'
+import { payExistingOrder, payCodOrderOnline } from '@/services/checkout'
 import { formatDate, formatPrice } from '@/utils/format'
 import { Button } from '@/components/ui/button'
 import { Loading } from '@/components/common/Loading'
+import { OrderTracker } from '@/components/common/OrderTracker'
 import type { Order, Payment } from '@/types'
 
 const STATUS_STYLES: Record<string, string> = {
@@ -78,6 +79,22 @@ export function OrderDetailPage() {
     }
   }
 
+  const onPayOnline = async () => {
+    if (!order) return
+    setBusy('pay')
+    setActionError(null)
+    setActionInfo(null)
+    try {
+      const r = await payCodOrderOnline(order.id)
+      setActionInfo(`Payment status: ${r.paymentStatus}${r.simulated ? ' (simulated)' : ''}`)
+      await load()
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Payment failed to start')
+    } finally {
+      setBusy(null)
+    }
+  }
+
   const onPay = async () => {
     if (!order) return
     setBusy('pay')
@@ -118,7 +135,13 @@ export function OrderDetailPage() {
   }
 
   const payable = ['PENDING', 'PAYMENT_PENDING', 'PAYMENT_FAILED'].includes(order.status)
-  const cancellable = CUSTOMER_CANCELLABLE.has(order.status)
+  // COD orders confirm at checkout with the cash payment still PENDING —
+  // they can be cancelled until processing starts, and the customer can
+  // switch to online payment. Online-paid orders cannot be cancelled
+  // (returns handle those once delivered).
+  const isCod = payment?.paymentMethod === 'COD'
+  const codPayable = isCod && payment?.status === 'PENDING' && order.status === 'CONFIRMED'
+  const cancellable = isCod && (CUSTOMER_CANCELLABLE.has(order.status) || order.status === 'CONFIRMED')
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
@@ -144,6 +167,15 @@ export function OrderDetailPage() {
       {actionInfo && (
         <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{actionInfo}</div>
       )}
+
+      <OrderTracker
+        status={order.status}
+        createdAt={order.createdAt}
+        confirmedAt={order.confirmedAt}
+        shippedAt={order.shippedAt}
+        deliveredAt={order.deliveredAt}
+        cancelledAt={order.cancelledAt}
+      />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
         <section className="rounded-2xl border border-ink-200 bg-white p-6">
@@ -173,7 +205,15 @@ export function OrderDetailPage() {
                 <CreditCard className="h-4 w-4 text-brand-600" /> Payment
               </h2>
               <dl className="mt-3 space-y-1.5 text-sm">
-                <div className="flex justify-between"><dt className="text-ink-500">Status</dt><dd className="font-semibold">{payment.status.replace(/_/g, ' ')}</dd></div>
+                <div className="flex justify-between">
+                  <dt className="text-ink-500">Status</dt>
+                  <dd className="font-semibold">
+                    {payment.status.replace(/_/g, ' ')}
+                    {isCod && payment.status === 'PENDING' && (
+                      <span className="ml-1 font-normal text-ink-400">(cash on delivery)</span>
+                    )}
+                  </dd>
+                </div>
                 <div className="flex justify-between"><dt className="text-ink-500">Amount</dt><dd className="font-semibold">{formatPrice(payment.amount)} {payment.currency}</dd></div>
                 <div className="flex justify-between"><dt className="text-ink-500">Provider</dt><dd className="font-semibold">{payment.provider}{payment.simulated ? ' (simulated)' : ''}</dd></div>
                 {payment.failureReason && (
@@ -191,12 +231,17 @@ export function OrderDetailPage() {
                   {busy === 'pay' ? 'Processing…' : order.status === 'PAYMENT_FAILED' ? 'Retry payment' : 'Pay now'}
                 </Button>
               )}
+              {codPayable && (
+                <Button className="w-full" onClick={onPayOnline} disabled={busy != null}>
+                  {busy === 'pay' ? 'Processing…' : 'Pay now via UPI'}
+                </Button>
+              )}
               {cancellable && (
                 <Button variant="outline" className="w-full border-red-200 text-red-700 hover:bg-red-50" onClick={onCancel} disabled={busy != null}>
                   {busy === 'cancel' ? 'Cancelling…' : 'Cancel order'}
                 </Button>
               )}
-              {!payable && !cancellable && (
+              {!payable && !codPayable && !cancellable && (
                 <p className="text-xs text-ink-400">No actions available for this order status.</p>
               )}
             </div>

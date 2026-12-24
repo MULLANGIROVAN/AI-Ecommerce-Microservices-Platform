@@ -36,12 +36,22 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
+/* Order tracker: the truck drives from the start to the green frontier
+   (--truck-end = current progress point) once, then parks there. */
+@keyframes truck-drive {
+  from { left: 4%; }
+  to { left: var(--truck-end, 88%); }
+}
+.order-truck-moving {
+  animation: truck-drive 3s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
 html {
   scroll-behavior: smooth;
 }
 
 body {
-  @apply bg-ink-50 text-ink-900 antialiased;
+  @apply bg-brand-50 text-ink-900 antialiased;
   font-family: var(--font-sans);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   text-rendering: optimizeLegibility;

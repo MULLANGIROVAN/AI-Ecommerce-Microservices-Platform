@@ -1,5 +1,6 @@
 package com.rovan.orderservice.service;
 
+import com.rovan.orderservice.client.NotificationClient;
 import com.rovan.orderservice.client.ProductClient;
 import com.rovan.orderservice.client.ProductInfo;
 import com.rovan.orderservice.dto.OrderItemRequest;
@@ -24,11 +25,13 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -40,15 +43,18 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final ProductClient productClient;
     private final StockReleaseTracker stockReleaseTracker;
+    private final NotificationClient notificationClient;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public OrderService(OrderRepository orderRepository, ProductClient productClient,
-                        StockReleaseTracker stockReleaseTracker) {
+                        StockReleaseTracker stockReleaseTracker,
+                        NotificationClient notificationClient) {
         this.orderRepository = orderRepository;
         this.productClient = productClient;
         this.stockReleaseTracker = stockReleaseTracker;
+        this.notificationClient = notificationClient;
     }
 
     @Transactional
@@ -187,8 +193,10 @@ public class OrderService {
             releaseReservedStock(order, authToken);
         }
 
-        order.setStatus(newStatus);
-        return mapToResponse(orderRepository.save(order));
+        transitionTo(order, newStatus);
+        Order saved = orderRepository.save(order);
+        notifyStatusChange(saved, newStatus);
+        return mapToResponse(saved);
     }
 
     // Internal callback from payment-service: a payment reached a terminal
@@ -212,8 +220,15 @@ public class OrderService {
             throw new OrderException(409, "Cannot apply payment outcome " + outcome
                     + " to order in status " + order.getStatus());
         }
-        order.setStatus(target);
-        return mapToResponse(orderRepository.save(order));
+        transitionTo(order, target);
+        Order saved = orderRepository.save(order);
+        if (target == OrderStatus.CONFIRMED) {
+            notify(saved, "ORDER_CONFIRMATION", Map.of());
+        } else if (target == OrderStatus.PAYMENT_FAILED) {
+            notify(saved, "PAYMENT_FAILED",
+                    Map.of("failure_reason", "Your payment could not be completed. You can retry from the order page."));
+        }
+        return mapToResponse(saved);
     }
 
     // BFS over the allowed-transition graph — the target may require
@@ -251,8 +266,9 @@ public class OrderService {
 
         releaseReservedStock(order, authToken);
 
-        order.setStatus(OrderStatus.CANCELLED);
-        orderRepository.save(order);
+        transitionTo(order, OrderStatus.CANCELLED);
+        Order saved = orderRepository.save(order);
+        notify(saved, "ORDER_CANCELLED", Map.of());
     }
 
     // Stock policy: units are reserved (decremented) at order creation and
@@ -301,7 +317,7 @@ public class OrderService {
         // No customer JWT exists for a background job; product-service
         // authorizes release by the internal token alone.
         releaseReservedStock(order, null);
-        order.setStatus(OrderStatus.CANCELLED);
+        transitionTo(order, OrderStatus.CANCELLED);
         orderRepository.save(order);
         log.info("Reconciler cancelled abandoned order {}", id);
     }
@@ -324,6 +340,64 @@ public class OrderService {
         }
     }
 
+    // Sets the status and stamps the matching milestone timestamp the
+    // first time the order reaches it — later transitions never overwrite
+    // an earlier stamp (e.g. a retried CONFIRMED keeps the original date).
+    private void transitionTo(Order order, OrderStatus target) {
+        order.setStatus(target);
+        LocalDateTime now = LocalDateTime.now();
+        switch (target) {
+            case CONFIRMED -> {
+                if (order.getConfirmedAt() == null) order.setConfirmedAt(now);
+            }
+            case SHIPPED -> {
+                if (order.getShippedAt() == null) order.setShippedAt(now);
+            }
+            case DELIVERED -> {
+                if (order.getDeliveredAt() == null) order.setDeliveredAt(now);
+            }
+            case CANCELLED -> {
+                if (order.getCancelledAt() == null) order.setCancelledAt(now);
+            }
+            default -> { }
+        }
+    }
+
+    // Maps an admin-driven status change to its customer notification.
+    // PROCESSING/PAYMENT_* have no template — silently skipped.
+    private void notifyStatusChange(Order order, OrderStatus newStatus) {
+        String type = switch (newStatus) {
+            case CONFIRMED -> "ORDER_CONFIRMATION";
+            case SHIPPED -> "SHIPPING_UPDATE";
+            case DELIVERED -> "DELIVERY_CONFIRMATION";
+            case CANCELLED -> "ORDER_CANCELLED";
+            default -> null;
+        };
+        if (type != null) {
+            notify(order, type, Map.of());
+        }
+    }
+
+    // Fire-and-forget notification dispatch. Never throws — the client
+    // swallows transport errors, and the null guard keeps unit tests that
+    // construct this service without the bean working.
+    private void notify(Order order, String type, Map<String, Object> extra) {
+        if (notificationClient == null) {
+            return;
+        }
+        java.util.HashMap<String, Object> context = new java.util.HashMap<>();
+        context.put("total_amount", order.getTotalAmount() != null
+                ? order.getTotalAmount().toPlainString() : "0");
+        context.put("currency", "INR");
+        context.put("amount", order.getTotalAmount() != null
+                ? order.getTotalAmount().toPlainString() : "0");
+        context.putAll(extra);
+        // Routine in-transit updates stay in the app inbox only; order
+        // milestones (placed/confirmed/cancelled/delivered) also email.
+        String channel = "SHIPPING_UPDATE".equals(type) ? "IN_APP" : "EMAIL";
+        notificationClient.notify(order.getUserEmail(), type, order.getId(), context, channel);
+    }
+
     private OrderResponse mapToResponse(Order order) {
         OrderResponse response = new OrderResponse();
         response.setId(order.getId());
@@ -332,6 +406,10 @@ public class OrderService {
         response.setTotalAmount(order.getTotalAmount());
         response.setCreatedAt(order.getCreatedAt());
         response.setUpdatedAt(order.getUpdatedAt());
+        response.setConfirmedAt(order.getConfirmedAt());
+        response.setShippedAt(order.getShippedAt());
+        response.setDeliveredAt(order.getDeliveredAt());
+        response.setCancelledAt(order.getCancelledAt());
         response.setItems(order.getItems().stream()
                 .map(item -> new OrderItemResponse(
                         item.getProductId(),

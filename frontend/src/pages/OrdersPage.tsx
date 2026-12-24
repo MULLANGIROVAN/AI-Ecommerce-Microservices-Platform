@@ -46,7 +46,11 @@ export function OrdersPage() {
       const [o, p] = await Promise.all([getMyOrders(), getMyPayments(0, 100)])
       setOrders(o)
       const map = new Map<string, Payment>()
-      for (const pay of (p as PaymentPage).content) map.set(pay.orderId, pay)
+      // Payments arrive newest-first — keep the FIRST (latest) payment
+      // per order so a superseded COD attempt doesn't mask a later SUCCESS.
+      for (const pay of (p as PaymentPage).content) {
+        if (!map.has(pay.orderId)) map.set(pay.orderId, pay)
+      }
       setPayments(map)
     } catch {
       setError('Could not load your orders. Please try again.')
@@ -109,7 +113,10 @@ export function OrdersPage() {
           {orders.map((order) => {
             const open = expanded === order.id
             const payment = payments.get(order.id)
-            const cancellable = CUSTOMER_CANCELLABLE.has(order.status)
+            // Cancel is offered for COD orders only (pre-processing) —
+            // online-paid orders are handled via returns once delivered.
+            const isCod = payment?.paymentMethod === 'COD'
+            const cancellable = isCod && (CUSTOMER_CANCELLABLE.has(order.status) || order.status === 'CONFIRMED')
             return (
               <div key={order.id} className="overflow-hidden rounded-2xl border border-ink-200 bg-white">
                 <button

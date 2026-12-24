@@ -20,7 +20,11 @@ public enum OrderStatus {
             // payment (back to PAYMENT_PENDING) or abandon the order
             // (CANCELLED releases the reserved stock).
             PAYMENT_FAILED, Set.of(PAYMENT_PENDING, CANCELLED),
-            CONFIRMED, Set.of(PROCESSING),
+            // CONFIRMED can still be cancelled — covers Cash-on-Delivery
+            // orders (confirmed at checkout, unpaid until delivery). The
+            // customer-facing UI restricts the button to COD orders;
+            // once an order is PROCESSING+ it can no longer be cancelled.
+            CONFIRMED, Set.of(PROCESSING, CANCELLED),
             PROCESSING, Set.of(SHIPPED),
             SHIPPED, Set.of(DELIVERED),
             DELIVERED, Set.of(),

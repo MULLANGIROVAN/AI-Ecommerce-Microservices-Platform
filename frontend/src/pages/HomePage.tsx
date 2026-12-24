@@ -68,23 +68,23 @@ export function HomePage() {
   return (
     <div className="animate-fade-in">
       {/* Hero */}
-      <section className="relative overflow-hidden bg-ink-950">
-        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-600/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-brand-400/10 blur-3xl" />
-        <div className="relative mx-auto flex max-w-7xl flex-col items-start gap-8 px-4 py-20 sm:px-6 lg:flex-row lg:items-center lg:py-28">
+      <section className="relative overflow-hidden bg-brand-50">
+        <div className="pointer-events-none absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-400/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-96 w-96 rounded-full bg-brand-300/20 blur-3xl" />
+        <div className="relative mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-7xl flex-col items-start justify-center gap-8 px-4 py-12 sm:px-6 lg:flex-row lg:items-center lg:justify-start lg:py-16">
           <div className="max-w-2xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-xs font-medium text-brand-300">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-xs font-medium text-brand-700">
               <Sparkles className="h-3.5 w-3.5" />
               Smart product discovery
             </span>
-            <h1 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
+            <h1 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight text-ink-900 sm:text-5xl lg:text-6xl">
               Shopping,{" "}
-              <span className="bg-gradient-to-r from-brand-400 to-brand-300 bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-brand-600 to-brand-500 bg-clip-text text-transparent">
                 intelligently
               </span>{" "}
               curated for you
             </h1>
-            <p className="mt-5 max-w-lg text-lg text-ink-300">
+            <p className="mt-5 max-w-lg text-lg text-ink-600">
               Discover products picked by our recommendation engine — similar items,
               trending picks, and what pairs well together.
             </p>
@@ -98,18 +98,18 @@ export function HomePage() {
               {isAuthenticated && (
                 <Link
                   to="/products?sort=newest"
-                  className="inline-flex h-12 items-center rounded-lg border border-white/20 px-6 text-base font-semibold text-white transition-colors hover:bg-white/10"
+                  className="inline-flex h-12 items-center rounded-lg border border-ink-300 bg-white px-6 text-base font-semibold text-ink-700 transition-colors hover:bg-ink-50"
                 >
                   New arrivals
                 </Link>
               )}
             </div>
             {/* Trust cues */}
-            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-ink-400">
-              <span className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5 text-brand-400" /> Free shipping ₹999+</span>
-              <span className="flex items-center gap-1.5"><Banknote className="h-3.5 w-3.5 text-brand-400" /> COD available</span>
-              <span className="flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-brand-400" /> Secure checkout</span>
-              <span className="flex items-center gap-1.5"><RotateCcw className="h-3.5 w-3.5 text-brand-400" /> Easy returns</span>
+            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-ink-500">
+              <span className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5 text-brand-600" /> Free shipping ₹999+</span>
+              <span className="flex items-center gap-1.5"><Banknote className="h-3.5 w-3.5 text-brand-600" /> COD available</span>
+              <span className="flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-brand-600" /> Secure checkout</span>
+              <span className="flex items-center gap-1.5"><RotateCcw className="h-3.5 w-3.5 text-brand-600" /> Easy returns</span>
             </div>
           </div>
           <div className="grid w-full max-w-md grid-cols-2 gap-4">
@@ -118,22 +118,22 @@ export function HomePage() {
                 <Link
                   key={p.id}
                   to={`/products/${p.id}`}
-                  className="group overflow-hidden rounded-xl border border-white/10 bg-white/5 backdrop-blur transition-colors hover:border-brand-500/40"
+                  className="group overflow-hidden rounded-xl border border-ink-200 bg-white shadow-sm transition-all hover:shadow-md"
                 >
                   {p.imageUrl ? (
                     <img src={p.imageUrl} alt={p.name} className="aspect-square w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                   ) : (
-                    <div className="flex aspect-square items-center justify-center text-white/30 text-xs">No image</div>
+                    <div className="flex aspect-square items-center justify-center text-ink-300 text-xs">No image</div>
                   )}
                   <div className="p-3">
-                    <p className="truncate text-sm font-medium text-white">{p.name}</p>
-                    <p className="mt-0.5 text-sm font-bold text-brand-400">{formatPrice(p.price)}</p>
+                    <p className="truncate text-sm font-medium text-ink-900">{p.name}</p>
+                    <p className="mt-0.5 text-sm font-bold text-brand-600">{formatPrice(p.price)}</p>
                   </div>
                 </Link>
               ))
             ) : (
               Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="aspect-[4/5] animate-pulse rounded-xl border border-white/10 bg-white/5" />
+                <div key={i} className="aspect-[4/5] animate-pulse rounded-xl border border-ink-200 bg-ink-100" />
               ))
             )}
           </div>
@@ -141,7 +141,7 @@ export function HomePage() {
       </section>
 
       {/* Trust strip */}
-      <section className="border-b border-ink-200 bg-white">
+      <section className="border-b border-ink-200">
         <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-4">
           {[
             { icon: Truck, title: 'Free shipping', text: 'On all orders over ₹999' },
@@ -227,7 +227,7 @@ export function HomePage() {
 
       {/* Personalized recommendations — authenticated customers only */}
       {isAuthenticated ? (
-        <section className="border-y border-ink-200 bg-white">
+        <section className="border-y border-ink-200">
           <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
             <RecommendationSection
               title="Recommended for you"
@@ -252,7 +252,7 @@ export function HomePage() {
           </div>
         </section>
       ) : (
-        <section className="border-y border-ink-200 bg-white">
+        <section className="border-y border-ink-200">
           <div className="mx-auto flex max-w-7xl flex-col items-center gap-3 px-4 py-14 text-center sm:px-6">
             <Sparkles className="h-8 w-8 text-brand-500" />
             <h2 className="text-xl font-bold text-ink-900">Get personalized picks</h2>

@@ -119,7 +119,9 @@ export function CheckoutPage() {
           </div>
         </div>
         <div className="mt-8 flex flex-wrap justify-center gap-3">
-          {pending && (
+          {/* COD payments stay PENDING until delivery — there is no
+              provider to verify against, so no "check status" button. */}
+          {pending && !isCod && (
             <Button variant="outline" onClick={() => onRetryPayment(order)} disabled={retrying}>
               {retrying ? 'Checking…' : 'Check payment status'}
             </Button>

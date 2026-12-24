@@ -30,6 +30,16 @@ class OrderStatusTest {
     }
 
     @Test
+    void confirmedCanBeCancelledButNotSkippedAhead() {
+        // COD orders are CONFIRMED at checkout with payment still pending —
+        // the customer may cancel until the order starts processing.
+        assertTrue(OrderStatus.CONFIRMED.canTransitionTo(OrderStatus.CANCELLED));
+        assertTrue(OrderStatus.CONFIRMED.canTransitionTo(OrderStatus.PROCESSING));
+        assertFalse(OrderStatus.CONFIRMED.canTransitionTo(OrderStatus.SHIPPED));
+        assertFalse(OrderStatus.CONFIRMED.canTransitionTo(OrderStatus.DELIVERED));
+    }
+
+    @Test
     void paymentFailedCanRetryPaymentOrCancel() {
         assertTrue(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.PAYMENT_PENDING));
         assertTrue(OrderStatus.PAYMENT_FAILED.canTransitionTo(OrderStatus.CANCELLED));

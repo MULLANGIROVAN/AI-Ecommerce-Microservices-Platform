@@ -77,6 +77,12 @@ export interface Order {
   totalAmount: number
   createdAt: string
   updatedAt: string
+  // Milestone timestamps stamped by order-service on first transition —
+  // null until the order reaches that state (older orders lack them).
+  confirmedAt?: string | null
+  shippedAt?: string | null
+  deliveredAt?: string | null
+  cancelledAt?: string | null
   items: OrderItem[]
 }
 
@@ -137,7 +143,7 @@ export interface RecommendationItem {
 // `status` is DELIVERY status (PENDING/PROCESSING/SENT/FAILED), NOT a
 // read/unread flag — the backend has no read-tracking.
 export type NotificationStatus = 'PENDING' | 'PROCESSING' | 'SENT' | 'FAILED'
-export type NotificationChannel = 'EMAIL' | 'SMS' | 'PUSH'
+export type NotificationChannel = 'EMAIL' | 'SMS' | 'PUSH' | 'IN_APP'
 export type NotificationType =
   | 'ORDER_CONFIRMATION' | 'PAYMENT_SUCCESS' | 'PAYMENT_FAILED'
   | 'ORDER_CANCELLED' | 'SHIPPING_UPDATE' | 'DELIVERY_CONFIRMATION'

@@ -96,8 +96,9 @@ export type CheckoutStage =
 
 // 'UPI' goes through the payment provider (Razorpay when keys are
 // configured, mock otherwise). 'COD' skips the provider entirely —
-// payment-service records the payment as SUCCESS and confirms the
-// order; cash is collected on delivery.
+// payment-service records the payment as PENDING (cash collected on
+// delivery) and confirms the order; the customer can switch to online
+// payment later via payCodOrderOnline.
 export type PaymentMethod = 'UPI' | 'COD'
 
 export interface CheckoutResult {
@@ -177,8 +178,10 @@ export async function placeOrderAndPay(
   }
 
   // COD resolves at initiation — there is no provider to verify against.
+  // The payment stays PENDING (cash on delivery) while the order is
+  // already CONFIRMED.
   if (method === 'COD') {
-    return { stage: 'done', order, paymentId, paymentStatus: initialStatus ?? 'SUCCESS', simulated }
+    return { stage: 'done', order, paymentId, paymentStatus: initialStatus ?? 'PENDING', simulated }
   }
 
   emit('verifying-payment')
@@ -214,6 +217,24 @@ export async function payExistingOrder(orderId: string): Promise<{
   const payment = await initiatePayment({
     orderId,
     idempotencyKey: `checkout-${orderId}`,
+  })
+  const verified = await verifyPayment(payment.id)
+  return { paymentStatus: verified.status, simulated: payment.simulated || verified.simulated }
+}
+
+// "Pay now" for a COD order: switches the pending cash payment to an
+// online (UPI/provider) payment. payment-service supersedes the COD row
+// and the order is already CONFIRMED, so a SUCCESS outcome is a no-op
+// there. Deterministic key keeps retries idempotent.
+export async function payCodOrderOnline(orderId: string): Promise<{
+  paymentStatus: string
+  simulated: boolean
+  error?: string
+}> {
+  const payment = await initiatePayment({
+    orderId,
+    paymentMethod: 'UPI',
+    idempotencyKey: `checkout-${orderId}-online`,
   })
   const verified = await verifyPayment(payment.id)
   return { paymentStatus: verified.status, simulated: payment.simulated || verified.simulated }

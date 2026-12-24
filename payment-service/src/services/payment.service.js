@@ -67,9 +67,11 @@ const paymentService = {
   // Amount and ownership are verified against Order Service — the client
   // only supplies orderId (+ optional Idempotency-Key and paymentMethod).
   // paymentMethod is stored for reporting/audit. Two cases:
-  //   COD — no provider interaction at all: the payment is collected on
-  //         delivery, so the row is created SUCCESS and the order is
-  //         confirmed via the same callback verify/webhook use.
+  //   COD — no provider interaction at all: the payment stays PENDING
+  //         (cash is collected on delivery) while the order is confirmed
+  //         via the same callback verify/webhook use. The customer can
+  //         later switch to online payment ("pay now"), which supersedes
+  //         the pending COD row.
   //   anything else (UPI/card/...) — the actual method is chosen at the
   //         provider's checkout; paymentMethod stays informational.
   async initiatePayment({ userEmail, role, authToken, orderId, paymentMethod, idempotencyKey }) {
@@ -98,7 +100,20 @@ const paymentService = {
     if (order.userEmail !== userEmail) {
       throw new HttpError(403, 'This order does not belong to you');
     }
-    if (!PAYABLE_ORDER_STATUSES.has(order.status)) {
+    // COD orders confirm at initiation while their cash payment stays
+    // PENDING. Follow-up cases:
+    //  - re-initiating COD returns that pending payment (idempotent)
+    //  - an ONLINE payment may replace it ("pay now"): CONFIRMED is
+    //    otherwise not a payable status, so it is allowed only when a
+    //    pending COD payment exists to supersede.
+    const codPending = await prisma.payment.findFirst({
+      where: { orderId, provider: 'cod', status: 'PENDING' },
+    });
+    if (isCod && order.status === 'CONFIRMED' && codPending) {
+      return toResponse(codPending, { simulated: provider.simulated });
+    }
+    const codPayable = !isCod && order.status === 'CONFIRMED' && codPending != null;
+    if (!PAYABLE_ORDER_STATUSES.has(order.status) && !codPayable) {
       throw new HttpError(409, `Order cannot be paid in status: ${order.status}`);
     }
 
@@ -122,11 +137,19 @@ const paymentService = {
       if (active) {
         const isStaleInitiated = active.status === 'INITIATED'
           && (Date.now() - new Date(active.createdAt).getTime()) > STALE_INITIATED_MS;
-        if (!isStaleInitiated) return { existing: active };
-        // Expire the orphaned attempt, then fall through to create a new one.
+        // A pending COD payment can be superseded by an online payment
+        // ("pay now") — expire it and fall through to create a new one.
+        const supersedeCod = !isCod && active.provider === 'cod' && active.status === 'PENDING';
+        if (!isStaleInitiated && !supersedeCod) return { existing: active };
+        // Expire the old attempt, then fall through to create a new one.
         await tx.payment.update({
           where: { id: active.id },
-          data: { status: 'FAILED', failureReason: 'Payment initiation timed out' },
+          data: {
+            status: 'FAILED',
+            failureReason: supersedeCod
+              ? 'Superseded by online payment'
+              : 'Payment initiation timed out',
+          },
         });
       }
 
@@ -146,7 +169,7 @@ const paymentService = {
             currency,
             paymentMethod: paymentMethod || null,
             provider: isCod ? 'cod' : provider.name,
-            status: isCod ? 'SUCCESS' : 'INITIATED',
+            status: isCod ? 'PENDING' : 'INITIATED',
             idempotencyKey: idempotencyKey || null,
           },
         });
@@ -168,9 +191,10 @@ const paymentService = {
     }
     let payment = outcome.created;
 
-    // COD: skip the provider entirely — payment is collected physically
-    // on delivery. Confirm the order through the same callback used by
-    // verify/webhook so the order state machine stays identical.
+    // COD: skip the provider entirely — payment stays PENDING because
+    // cash is collected on delivery. Confirm the order through the same
+    // callback used by verify/webhook so the order state machine stays
+    // identical; the payment row remains payable-online until then.
     if (isCod) {
       try {
         await orderClient.postPaymentStatus(payment.orderId, 'SUCCESS');

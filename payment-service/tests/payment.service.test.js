@@ -710,12 +710,12 @@ test('webhook order-callback 4xx is permanent — event still processed', async 
 
 // ---------- cash on delivery ----------
 
-test('COD initiate skips provider and returns SUCCESS payment', async () => {
+test('COD initiate skips provider and returns PENDING payment', async () => {
   providerBehaviour.createOrderError = new Error('provider must not be called');
 
   const p = await initiate({ paymentMethod: 'COD' });
 
-  assert.strictEqual(p.status, 'SUCCESS');
+  assert.strictEqual(p.status, 'PENDING');
   assert.strictEqual(p.provider, 'cod');
   assert.strictEqual(p.providerOrderId, null);
   assert.strictEqual(p.paymentMethod, 'COD');
@@ -730,7 +730,7 @@ test('COD initiate confirms the order via payment-status callback', async () => 
 
 test('COD initiate is case-insensitive', async () => {
   const p = await initiate({ paymentMethod: 'cod' });
-  assert.strictEqual(p.status, 'SUCCESS');
+  assert.strictEqual(p.status, 'PENDING');
   assert.strictEqual(p.provider, 'cod');
 });
 
@@ -741,14 +741,58 @@ test('COD payment replay via idempotency key returns same payment', async () => 
   const replay = await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-1' });
 
   assert.strictEqual(replay.id, first.id);
-  assert.strictEqual(replay.status, 'SUCCESS');
+  assert.strictEqual(replay.status, 'PENDING');
 });
 
-test('COD order cannot be initiated twice with a different key', async () => {
-  await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-a' });
+test('second COD initiate returns the pending COD payment', async () => {
+  const first = await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-a' });
+
+  // The COD payment stays PENDING (cash on delivery) — a repeat COD
+  // initiate is idempotent and returns the same row rather than 409.
+  const second = await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-b' });
+  assert.strictEqual(second.id, first.id);
+});
+
+test('COD retry on an already-confirmed order returns the pending payment', async () => {
+  const cod = await initiate({ paymentMethod: 'COD' });
+  mockOrder.status = 'CONFIRMED'; // order-service applied the SUCCESS callback
+
+  const retry = await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-retry' });
+  assert.strictEqual(retry.id, cod.id);
+  assert.strictEqual(retry.status, 'PENDING');
+});
+
+test('COD order can switch to online payment (pay now)', async () => {
+  const cod = await initiate({ paymentMethod: 'COD' });
+  mockOrder.status = 'CONFIRMED';
+
+  const online = await initiate({ paymentMethod: 'UPI', idempotencyKey: 'upi-after-cod' });
+
+  assert.notStrictEqual(online.id, cod.id);
+  assert.strictEqual(online.status, 'PENDING');
+  assert.strictEqual(online.providerOrderId, 'prov_order_1');
+  // The COD row was superseded, not deleted.
+  const codRow = payments.get(cod.id);
+  assert.strictEqual(codRow.status, 'FAILED');
+  assert.strictEqual(codRow.failureReason, 'Superseded by online payment');
+});
+
+test('online payment on CONFIRMED order without COD is rejected', async () => {
+  mockOrder.status = 'CONFIRMED';
 
   await assert.rejects(
-    () => initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-b' }),
+    () => initiate({ paymentMethod: 'UPI' }),
+    (err) => err instanceof HttpError && err.statusCode === 409
+  );
+});
+
+test('online payment on CONFIRMED order with SUCCESS payment is rejected', async () => {
+  await initiate({ paymentMethod: 'UPI', idempotencyKey: 'upi-1' });
+  payments.get('pay-1').status = 'SUCCESS';
+  mockOrder.status = 'CONFIRMED';
+
+  await assert.rejects(
+    () => initiate({ paymentMethod: 'UPI', idempotencyKey: 'upi-2' }),
     (err) => err instanceof HttpError && err.statusCode === 409
   );
 });
