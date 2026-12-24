@@ -29,6 +29,14 @@ class Settings(BaseSettings):
     default_limit: int = 10
     max_limit: int = 50
 
+    # Gemini-powered customer support chat. The API key stays server-side —
+    # the browser only ever talks to this service's /api/support/chat proxy.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
+    support_history_turns: int = 10
+    support_message_max_chars: int = 2000
+
     # Eureka registration.
     eureka_host: str = "localhost"
     eureka_port: int = 8761

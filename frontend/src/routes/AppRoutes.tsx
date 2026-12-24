@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Routes, Route } from 'react-router-dom'
 import { Navbar } from '@/components/layout/Navbar'
 import { Footer } from '@/components/layout/Footer'
+import { SupportChat } from '@/components/common/SupportChat'
 import { ProtectedRoute, GuestRoute } from '@/components/common/ProtectedRoute'
 import { HomePage } from '@/pages/HomePage'
 import { LoginPage } from '@/pages/LoginPage'
@@ -68,6 +69,7 @@ export function AppRoutes() {
         </ErrorBoundary>
       </main>
       <Footer />
+      <SupportChat />
     </div>
   )
 }

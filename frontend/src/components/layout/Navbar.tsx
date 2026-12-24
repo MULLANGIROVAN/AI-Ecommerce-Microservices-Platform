@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { Menu, X, PackageSearch, Sparkles } from 'lucide-react'
+import { Menu, X, PackageSearch, Sparkles, Headset } from 'lucide-react'
 import { Logo } from '@/components/common/Logo'
+import { SUPPORT_CHAT_EVENT } from '@/components/common/SupportChat'
 import { SearchBar } from '@/components/common/SearchBar'
 import { CartButton } from '@/components/common/CartButton'
 import { UserMenu } from '@/components/common/UserMenu'
@@ -24,6 +25,8 @@ export function Navbar() {
   const onSearch = () => {
     navigate(query.trim() ? `/products?q=${encodeURIComponent(query.trim())}` : '/products')
   }
+
+  const openSupport = () => window.dispatchEvent(new Event(SUPPORT_CHAT_EVENT))
 
   return (
     <header className="sticky top-0 z-50 border-b border-ink-200 bg-white/90 backdrop-blur">
@@ -52,6 +55,14 @@ export function Navbar() {
             <Sparkles className="h-4 w-4 text-brand-600" />
             Recommended
           </Link>
+          <button
+            type="button"
+            onClick={openSupport}
+            className="flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-ink-600 transition-colors hover:bg-ink-100"
+          >
+            <Headset className="h-4 w-4 text-brand-600" />
+            Support
+          </button>
           <NotificationBell />
           <UserMenu />
           <CartButton />
@@ -88,6 +99,14 @@ export function Navbar() {
                 {l.label}
               </Link>
             ))}
+            <button
+              type="button"
+              onClick={() => { openSupport(); setMobileOpen(false) }}
+              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 hover:bg-ink-100"
+            >
+              <Headset className="h-4 w-4 text-brand-600" />
+              Customer Support
+            </button>
             <Link
               to="/login"
               onClick={() => setMobileOpen(false)}

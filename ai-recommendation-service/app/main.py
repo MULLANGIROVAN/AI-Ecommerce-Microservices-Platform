@@ -10,6 +10,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.config import settings
 from app.eureka import eureka_loop
 from app.routers.recommendations import router
+from app.routers.support import router as support_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="AI Recommendation Service", lifespan=lifespan)
 app.include_router(router)
+app.include_router(support_router)
 
 _ERROR_LABELS = {
     400: "Bad Request",
