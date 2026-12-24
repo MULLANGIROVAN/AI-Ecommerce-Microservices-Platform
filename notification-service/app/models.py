@@ -23,6 +23,8 @@ class NotificationChannel(str, enum.Enum):
     EMAIL = "EMAIL"
     SMS = "SMS"
     PUSH = "PUSH"
+    # In-app inbox only — the persisted row IS the delivery; no provider call.
+    IN_APP = "IN_APP"
 
 
 class NotificationType(str, enum.Enum):

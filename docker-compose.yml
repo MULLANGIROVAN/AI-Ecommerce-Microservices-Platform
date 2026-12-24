@@ -253,9 +253,14 @@ services:
       DATABASE_URL: postgresql+psycopg2://postgres:${POSTGRES_PASSWORD}@postgres:5432/ecommerce_notification
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
-      EMAIL_PROVIDER: console
-      EMAIL_FROM: no-reply@ecommerce.local
-      EMAIL_FROM_NAME: AI E-Commerce
+      EMAIL_PROVIDER: ${EMAIL_PROVIDER:-console}
+      EMAIL_FROM: ${EMAIL_FROM:-no-reply@ecommerce.local}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-AI E-Commerce}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_TLS: ${SMTP_USE_TLS:-true}
       EUREKA_HOST: eureka-server
       EUREKA_PORT: "8761"
       EUREKA_INSTANCE_HOST: notification-service
@@ -279,6 +284,8 @@ services:
       EUREKA_PORT: "8761"
       EUREKA_INSTANCE_HOST: ai-recommendation-service
       EUREKA_INSTANCE_IP: ai-recommendation-service
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     depends_on:
       eureka-server:
         condition: service_started

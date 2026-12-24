@@ -124,6 +124,14 @@ async def send_notification(
     """Claim the notification, attempt delivery once, record the outcome.
     Returns the refreshed notification. Only one caller can win the claim,
     so concurrent retries cannot double-send."""
+    if notification.channel == NotificationChannel.IN_APP:
+        # In-app delivery = the persisted row itself — the notification
+        # bell reads it straight from the DB, so mark SENT immediately.
+        notification.status = NotificationStatus.SENT
+        notification.sent_at = utcnow()
+        db.commit()
+        return notification
+
     if notification.channel != NotificationChannel.EMAIL:
         # Terminal failure — set retry_count to the cap so the worker stops
         # picking this row up (permanent failures must not retry forever).
