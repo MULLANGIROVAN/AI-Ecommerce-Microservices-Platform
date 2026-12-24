@@ -78,7 +78,7 @@ export function OrdersPage() {
         <Package className="mx-auto h-16 w-16 text-ink-300" />
         <h1 className="mt-4 text-2xl font-bold text-ink-900">Sign in to view orders</h1>
         <p className="mt-2 text-sm text-ink-500">Your order history is private to your account.</p>
-        <Link to="/login" className="mt-6 inline-block rounded-lg bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
+        <Link to="/login" className="mt-6 inline-block rounded-xl bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white hover:bg-brand-700">
           Sign in
         </Link>
       </div>
@@ -90,7 +90,7 @@ export function OrdersPage() {
       <SectionHeading title="My orders" subtitle="Track and review your purchases" />
 
       {cancelError && (
-        <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{cancelError}</div>
+        <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{cancelError}</div>
       )}
 
       {error ? (
@@ -98,7 +98,7 @@ export function OrdersPage() {
       ) : orders === null ? (
         <Loading label="Loading your orders…" />
       ) : orders.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-ink-300 bg-white py-20 text-center">
+        <div className="rounded-2xl border border-dashed border-ink-300 bg-white py-20 text-center">
           <p className="text-lg font-medium text-ink-700">No orders yet</p>
           <Link to="/products" className="mt-4 inline-block text-sm font-medium text-brand-700 hover:underline">
             Start shopping →
@@ -111,7 +111,7 @@ export function OrdersPage() {
             const payment = payments.get(order.id)
             const cancellable = CUSTOMER_CANCELLABLE.has(order.status)
             return (
-              <div key={order.id} className="overflow-hidden rounded-xl border border-ink-200 bg-white">
+              <div key={order.id} className="overflow-hidden rounded-2xl border border-ink-200 bg-white">
                 <button
                   type="button"
                   onClick={() => setExpanded(open ? null : order.id)}
@@ -164,7 +164,7 @@ export function OrdersPage() {
                             type="button"
                             onClick={() => onCancel(order)}
                             disabled={cancelling === order.id}
-                            className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
+                            className="rounded-xl border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:bg-red-50 disabled:opacity-50"
                           >
                             {cancelling === order.id ? 'Cancelling…' : 'Cancel order'}
                           </button>

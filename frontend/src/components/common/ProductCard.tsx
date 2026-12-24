@@ -28,7 +28,7 @@ export function ProductCard({ product, className }: ProductCardProps) {
     <Link
       to={`/products/${product.id}`}
       className={cn(
-        'group flex flex-col overflow-hidden rounded-xl border border-ink-200 bg-white transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lg hover:shadow-brand-900/5',
+        'group flex flex-col overflow-hidden rounded-2xl border border-ink-200/80 bg-white shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-900/10',
         className,
       )}
     >
@@ -65,20 +65,20 @@ export function ProductCard({ product, className }: ProductCardProps) {
         {product.description && (
           <p className="line-clamp-2 text-xs text-ink-500">{product.description}</p>
         )}
-        <div className="mt-auto flex items-center justify-between pt-3">
-          <span className="text-base font-bold text-ink-900">{formatPrice(product.price)}</span>
+        <div className="flex items-center justify-between pt-3">
+          <span className="text-lg font-extrabold tracking-tight text-ink-900">{formatPrice(product.price)}</span>
           <button
             type="button"
             onClick={onAdd}
             disabled={outOfStock}
             aria-label={`Add ${product.name} to cart`}
             className={cn(
-              'flex h-9 w-9 items-center justify-center rounded-full transition-colors',
+              'flex h-10 w-10 items-center justify-center rounded-full shadow-sm transition-all active:scale-95',
               added
                 ? 'bg-brand-600 text-white'
                 : outOfStock
                   ? 'bg-ink-100 text-ink-300'
-                  : 'bg-brand-50 text-brand-700 hover:bg-brand-600 hover:text-white',
+                  : 'bg-brand-600 text-white hover:bg-brand-700 hover:shadow-md',
             )}
           >
             {added ? <Check className="h-4 w-4" /> : <Plus className="h-4 w-4" />}

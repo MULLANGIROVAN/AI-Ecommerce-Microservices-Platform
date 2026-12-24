@@ -88,7 +88,7 @@ export function ProductsPage() {
     return (
       <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
         {!isAuthenticated ? (
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-ink-300 bg-white px-6 py-16 text-center">
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-ink-300 bg-white px-6 py-16 text-center">
             <Sparkles className="h-10 w-10 text-brand-500" />
             <h2 className="text-xl font-bold text-ink-900">Recommended for you</h2>
             <p className="max-w-md text-sm text-ink-500">
@@ -96,7 +96,7 @@ export function ProductsPage() {
             </p>
             <Link
               to="/login"
-              className="mt-2 inline-flex h-10 items-center gap-2 rounded-lg bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700"
+              className="mt-2 inline-flex h-10 items-center gap-2 rounded-xl bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700"
             >
               Sign in <ArrowRight className="h-4 w-4" />
             </Link>
@@ -110,7 +110,7 @@ export function ProductsPage() {
             error={recommended.error}
             empty={recommended.empty}
             fallback={
-              <div className="rounded-xl border border-dashed border-ink-300 bg-ink-50 px-6 py-10 text-center">
+              <div className="rounded-2xl border border-dashed border-ink-300 bg-ink-50 px-6 py-10 text-center">
                 <p className="text-sm text-ink-500">
                   {recommended.error
                     ? 'Recommendations are unavailable right now — browse the catalog instead.'
@@ -135,7 +135,7 @@ export function ProductsPage() {
       />
 
       {usingFallback && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
+        <div className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
           Search service is offline — showing catalogue results with basic filtering.
         </div>
       )}
@@ -179,7 +179,7 @@ export function ProductsPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search products…"
-            className="h-10 w-full max-w-sm rounded-lg border border-ink-300 bg-white px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
+            className="h-10 w-full max-w-sm rounded-xl border border-ink-300 bg-white px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-100"
           />
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-1.5 text-sm text-ink-600">
@@ -190,7 +190,7 @@ export function ProductsPage() {
                 value={minPrice ?? ''}
                 onChange={(e) => setParam('minPrice', e.target.value)}
                 placeholder="Min"
-                className="h-10 w-20 rounded-lg border border-ink-300 bg-white px-2 text-sm focus:border-brand-500 focus:outline-none"
+                className="h-10 w-20 rounded-xl border border-ink-300 bg-white px-2 text-sm focus:border-brand-500 focus:outline-none"
               />
             </label>
             <span className="text-sm text-ink-400">–</span>
@@ -202,7 +202,7 @@ export function ProductsPage() {
                 value={maxPrice ?? ''}
                 onChange={(e) => setParam('maxPrice', e.target.value)}
                 placeholder="Max"
-                className="h-10 w-20 rounded-lg border border-ink-300 bg-white px-2 text-sm focus:border-brand-500 focus:outline-none"
+                className="h-10 w-20 rounded-xl border border-ink-300 bg-white px-2 text-sm focus:border-brand-500 focus:outline-none"
               />
             </label>
             <label className="flex items-center gap-2 text-sm text-ink-600">
@@ -217,7 +217,7 @@ export function ProductsPage() {
             <select
               value={sort}
               onChange={(e) => setParam('sort', e.target.value, 'featured')}
-              className="h-10 rounded-lg border border-ink-300 bg-white px-3 text-sm text-ink-700 focus:border-brand-500 focus:outline-none"
+              className="h-10 rounded-xl border border-ink-300 bg-white px-3 text-sm text-ink-700 focus:border-brand-500 focus:outline-none"
             >
               {SORT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
@@ -232,7 +232,7 @@ export function ProductsPage() {
       ) : loading ? (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: PAGE_SIZE }).map((_, i) => (
-            <div key={i} className="animate-pulse overflow-hidden rounded-xl border border-ink-200 bg-white">
+            <div key={i} className="animate-pulse overflow-hidden rounded-2xl border border-ink-200 bg-white">
               <div className="aspect-square bg-ink-100" />
               <div className="space-y-2 p-3">
                 <div className="h-3 w-3/4 rounded bg-ink-100" />
@@ -242,7 +242,7 @@ export function ProductsPage() {
           ))}
         </div>
       ) : products.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-ink-300 bg-white py-20 text-center">
+        <div className="rounded-2xl border border-dashed border-ink-300 bg-white py-20 text-center">
           <SearchX className="mx-auto h-12 w-12 text-ink-300" />
           <p className="mt-3 text-lg font-medium text-ink-700">No products match your filters</p>
           <p className="mt-1 text-sm text-ink-500">Try a different search or category.</p>
@@ -258,7 +258,7 @@ export function ProductsPage() {
                 type="button"
                 onClick={() => goToPage(page - 1)}
                 disabled={page <= 0}
-                className="flex h-10 items-center gap-1 rounded-lg border border-ink-300 bg-white px-4 text-sm font-medium text-ink-700 transition-colors hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-10 items-center gap-1 rounded-xl border border-ink-300 bg-white px-4 text-sm font-medium text-ink-700 transition-colors hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft className="h-4 w-4" /> Previous
               </button>
@@ -269,7 +269,7 @@ export function ProductsPage() {
                 type="button"
                 onClick={() => goToPage(page + 1)}
                 disabled={page >= totalPages - 1}
-                className="flex h-10 items-center gap-1 rounded-lg border border-ink-300 bg-white px-4 text-sm font-medium text-ink-700 transition-colors hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
+                className="flex h-10 items-center gap-1 rounded-xl border border-ink-300 bg-white px-4 text-sm font-medium text-ink-700 transition-colors hover:border-brand-400 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 Next <ChevronRight className="h-4 w-4" />
               </button>

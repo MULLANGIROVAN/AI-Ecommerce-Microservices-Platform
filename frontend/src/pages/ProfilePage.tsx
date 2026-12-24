@@ -123,7 +123,7 @@ export function ProfilePage() {
       <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         {/* Account card */}
         <div className="space-y-4">
-          <div className="rounded-xl border border-ink-200 bg-white p-6 text-center">
+          <div className="rounded-2xl border border-ink-200 bg-white p-6 text-center">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-brand-50 text-2xl font-bold text-brand-700">
               {(profile?.fullName || user?.email || '?').charAt(0).toUpperCase()}
             </div>
@@ -137,19 +137,19 @@ export function ProfilePage() {
             )}
           </div>
 
-          <div className="rounded-xl border border-ink-200 bg-white p-4">
+          <div className="rounded-2xl border border-ink-200 bg-white p-4">
             <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-400">Shortcuts</p>
             <div className="space-y-1">
-              <Link to="/orders" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50">
+              <Link to="/orders" className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50">
                 <Receipt className="h-4 w-4" /> My orders
               </Link>
-              <Link to="/cart" className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50">
+              <Link to="/cart" className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-50">
                 <ShoppingCart className="h-4 w-4" /> Cart
               </Link>
               <button
                 type="button"
                 onClick={logout}
-                className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50"
               >
                 <LogOut className="h-4 w-4" /> Sign out
               </button>
@@ -160,17 +160,17 @@ export function ProfilePage() {
         {/* Profile form */}
         <div className="space-y-4">
           {!hasProfile && (
-            <div className="rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
+            <div className="rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800">
               You don't have a profile yet — fill in the form to create one.
             </div>
           )}
           {notice && (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
               <CheckCircle2 className="h-4 w-4" /> {notice}
             </div>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="rounded-xl border border-ink-200 bg-white p-6">
+          <form onSubmit={handleSubmit(onSubmit)} className="rounded-2xl border border-ink-200 bg-white p-6">
             <h2 className="font-bold text-ink-900">{hasProfile ? 'Profile details' : 'Create profile'}</h2>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
@@ -215,7 +215,7 @@ export function ProfilePage() {
               </div>
             </div>
 
-            {formError && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
+            {formError && <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>}
 
             <div className="mt-6 flex items-center justify-between">
               {hasProfile ? (
@@ -240,7 +240,7 @@ export function ProfilePage() {
       {/* Delete confirmation */}
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink-900/50 p-4" onClick={() => !deleting && setConfirmDelete(false)}>
-          <div className="w-full max-w-sm rounded-xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h2 className="text-lg font-bold text-ink-900">Delete profile?</h2>
             <p className="mt-2 text-sm text-ink-600">
               Your name, phone, address and photo will be removed. Your sign-in account,

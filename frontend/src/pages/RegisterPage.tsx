@@ -58,9 +58,11 @@ export function RegisterPage() {
   }
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md animate-fade-in">
-        <div className="rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
+    <div className="relative flex min-h-[70vh] items-center justify-center overflow-hidden px-4 py-12">
+      <div className="pointer-events-none absolute -left-24 top-10 h-72 w-72 rounded-full bg-brand-400/20 blur-3xl" />
+      <div className="pointer-events-none absolute -right-24 bottom-10 h-72 w-72 rounded-full bg-brand-500/15 blur-3xl" />
+      <div className="relative w-full max-w-md animate-fade-in">
+        <div className="rounded-3xl border border-ink-200/70 bg-white/90 p-8 shadow-xl shadow-ink-900/5 backdrop-blur">
           <h1 className="text-2xl font-bold text-ink-900">Create your account</h1>
           <p className="mt-1 text-sm text-ink-500">Join ShopSphere for personalized recommendations.</p>
 

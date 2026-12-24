@@ -100,11 +100,11 @@ export function CheckoutPage() {
           </p>
         )}
         {result.error && (
-          <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
             {result.error}
           </p>
         )}
-        <div className="mt-4 rounded-xl border border-ink-200 bg-white p-5 text-left">
+        <div className="mt-4 rounded-2xl border border-ink-200 bg-white p-5 text-left">
           <p className="text-sm font-semibold text-ink-700">Items</p>
           <ul className="mt-2 space-y-1.5 text-sm text-ink-600">
             {order.items.map((i) => (
@@ -165,7 +165,7 @@ export function CheckoutPage() {
       <SectionHeading title="Checkout" subtitle="Review your order and pay" />
 
       {result?.problems && result.problems.length > 0 && (
-        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
           <p className="text-sm font-semibold text-red-800">Some items need attention:</p>
           <ul className="mt-1 list-inside list-disc text-sm text-red-700">
             {result.problems.map((p) => <li key={p}>{p}</li>)}
@@ -173,25 +173,25 @@ export function CheckoutPage() {
         </div>
       )}
       {result?.error && stage === 'idle' && (
-        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+        <div className="mb-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
           {result.error}
         </div>
       )}
 
       {processing ? (
-        <div className="flex flex-col items-center rounded-xl border border-ink-200 bg-white py-20">
+        <div className="flex flex-col items-center rounded-2xl border border-ink-200 bg-white py-20">
           <Loading label={STAGE_LABELS[stage as keyof typeof STAGE_LABELS] ?? 'Processing…'} />
         </div>
       ) : (
         <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
           <div className="space-y-6">
             {/* Items */}
-            <section className="rounded-xl border border-ink-200 bg-white p-6">
+            <section className="rounded-2xl border border-ink-200 bg-white p-6">
               <h2 className="font-bold text-ink-900">Items ({lines.length})</h2>
               <ul className="mt-4 divide-y divide-ink-100">
                 {lines.map(({ product, quantity }) => (
                   <li key={product.id} className="flex items-center gap-4 py-3">
-                    <img src={product.imageUrl} alt={product.name} className="h-14 w-14 rounded-lg object-cover" />
+                    <img src={product.imageUrl} alt={product.name} className="h-14 w-14 rounded-xl object-cover" />
                     <div className="flex-1">
                       <p className="text-sm font-medium text-ink-900">{product.name}</p>
                       <p className="text-xs text-ink-500">Qty {quantity} · {formatPrice(product.price)} each</p>
@@ -200,20 +200,20 @@ export function CheckoutPage() {
                   </li>
                 ))}
               </ul>
-              <p className="mt-4 rounded-lg bg-ink-50 px-3 py-2 text-xs text-ink-500">
+              <p className="mt-4 rounded-xl bg-ink-50 px-3 py-2 text-xs text-ink-500">
                 Prices and stock are re-verified with the catalog when you place the order —
                 the amounts shown are estimates until then.
               </p>
             </section>
 
             {/* Payment method */}
-            <section className="rounded-xl border border-ink-200 bg-white p-6">
+            <section className="rounded-2xl border border-ink-200 bg-white p-6">
               <h2 className="flex items-center gap-2 font-bold text-ink-900">
                 <CreditCard className="h-5 w-5 text-brand-600" /> Payment method
               </h2>
               <div className="mt-4 space-y-3">
                 <label
-                  className={`flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors ${
                     paymentMethod === 'UPI'
                       ? 'border-brand-500 bg-brand-50'
                       : 'border-ink-200 hover:border-ink-300'
@@ -235,7 +235,7 @@ export function CheckoutPage() {
                   </div>
                 </label>
                 <label
-                  className={`flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors ${
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors ${
                     paymentMethod === 'COD'
                       ? 'border-brand-500 bg-brand-50'
                       : 'border-ink-200 hover:border-ink-300'
@@ -261,7 +261,7 @@ export function CheckoutPage() {
           </div>
 
           {/* Summary */}
-          <aside className="h-fit rounded-xl border border-ink-200 bg-white p-6">
+          <aside className="h-fit rounded-2xl border border-ink-200 bg-white p-6">
             <h2 className="font-bold text-ink-900">Order summary</h2>
             <dl className="mt-4 space-y-2.5 text-sm">
               <div className="flex justify-between"><dt className="text-ink-500">Subtotal</dt><dd className="font-medium">{formatPrice(subtotal)}</dd></div>

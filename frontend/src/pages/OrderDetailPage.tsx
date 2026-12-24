@@ -139,14 +139,14 @@ export function OrderDetailPage() {
       </div>
 
       {actionError && (
-        <div className="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{actionError}</div>
+        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{actionError}</div>
       )}
       {actionInfo && (
-        <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{actionInfo}</div>
+        <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{actionInfo}</div>
       )}
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[1fr_320px]">
-        <section className="rounded-xl border border-ink-200 bg-white p-6">
+        <section className="rounded-2xl border border-ink-200 bg-white p-6">
           <h2 className="font-bold text-ink-900">Items</h2>
           <ul className="mt-4 divide-y divide-ink-100">
             {order.items.map((item) => (
@@ -168,7 +168,7 @@ export function OrderDetailPage() {
 
         <aside className="space-y-4">
           {payment && (
-            <section className="rounded-xl border border-ink-200 bg-white p-5">
+            <section className="rounded-2xl border border-ink-200 bg-white p-5">
               <h2 className="flex items-center gap-2 text-sm font-bold text-ink-900">
                 <CreditCard className="h-4 w-4 text-brand-600" /> Payment
               </h2>
@@ -183,7 +183,7 @@ export function OrderDetailPage() {
             </section>
           )}
 
-          <section className="rounded-xl border border-ink-200 bg-white p-5">
+          <section className="rounded-2xl border border-ink-200 bg-white p-5">
             <h2 className="text-sm font-bold text-ink-900">Actions</h2>
             <div className="mt-3 space-y-2">
               {payable && (

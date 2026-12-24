@@ -100,7 +100,7 @@ export function ProductDetailsPage() {
       </Link>
 
       <div className="grid gap-10 lg:grid-cols-2">
-        <div className="overflow-hidden rounded-2xl border border-ink-200 bg-white">
+        <div className="overflow-hidden rounded-3xl border border-ink-200/80 bg-white shadow-sm">
           {product.imageUrl ? (
             <img src={product.imageUrl} alt={product.name} className="aspect-square w-full object-cover" />
           ) : (
@@ -110,8 +110,8 @@ export function ProductDetailsPage() {
 
         <div>
           <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{product.category}</span>
-          <h1 className="mt-3 text-3xl font-bold tracking-tight text-ink-900">{product.name}</h1>
-          <p className="mt-4 text-2xl font-bold text-ink-900">{formatPrice(product.price)}</p>
+          <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink-900 sm:text-4xl">{product.name}</h1>
+          <p className="mt-4 text-3xl font-extrabold tracking-tight text-brand-700">{formatPrice(product.price)}</p>
           <p className="mt-4 leading-relaxed text-ink-600">{product.description ?? 'No description available.'}</p>
 
           <div className="mt-6 flex items-center gap-3 text-sm">
@@ -125,7 +125,7 @@ export function ProductDetailsPage() {
           </div>
 
           <div className="mt-8 flex items-center gap-4">
-            <div className="flex items-center rounded-lg border border-ink-300">
+            <div className="flex items-center rounded-xl border border-ink-300">
               <button type="button" aria-label="Decrease quantity" onClick={() => setQuantity((q) => Math.max(1, q - 1))} className="flex h-11 w-10 items-center justify-center text-ink-600 hover:bg-ink-50">
                 <Minus className="h-4 w-4" />
               </button>
@@ -146,7 +146,7 @@ export function ProductDetailsPage() {
             </Button>
           </div>
 
-          <div className="mt-10 grid grid-cols-3 gap-4 rounded-xl border border-ink-200 bg-ink-50 p-4">
+          <div className="mt-10 grid grid-cols-3 gap-4 rounded-2xl border border-ink-200 bg-ink-50 p-4">
             {[
               { icon: Truck, text: 'Free shipping over ₹999' },
               { icon: ShieldCheck, text: 'Secure checkout' },

@@ -52,7 +52,7 @@ export function CartPage() {
             const overStock = maxQty > 0 && quantity > maxQty
             const outOfStock = maxQty <= 0
             return (
-            <div key={product.id} className="flex gap-4 rounded-xl border border-ink-200 bg-white p-4">
+            <div key={product.id} className="flex gap-4 rounded-2xl border border-ink-200/80 bg-white p-4 shadow-sm transition-shadow hover:shadow-md">
               <Link to={`/products/${product.id}`} className="shrink-0">
                 <img src={product.imageUrl} alt={product.name} className="h-24 w-24 rounded-lg object-cover" />
               </Link>
@@ -104,7 +104,7 @@ export function CartPage() {
         </div>
 
         {/* Summary */}
-        <aside className="h-fit rounded-xl border border-ink-200 bg-white p-6">
+        <aside className="h-fit rounded-2xl border border-ink-200/80 bg-white p-6 shadow-sm lg:sticky lg:top-24">
           <h2 className="text-lg font-bold text-ink-900">Order summary</h2>
           <dl className="mt-4 space-y-2.5 text-sm">
             <div className="flex justify-between"><dt className="text-ink-500">Subtotal</dt><dd className="font-medium">{formatPrice(subtotal)}</dd></div>
