@@ -1,4 +1,5 @@
-import { Link } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Store } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface LogoProps {
@@ -14,7 +15,7 @@ export function Logo({ className, dark = false }: LogoProps) {
       aria-label="ShopSphere home"
     >
       <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-600 text-white">
-        <Link className="h-4 w-4" />
+        <Store className="h-4 w-4" />
       </span>
       <span className={dark ? 'text-white' : 'text-ink-900'}>
         Shop<span className="text-brand-600">Sphere</span>
