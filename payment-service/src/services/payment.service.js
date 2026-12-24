@@ -66,9 +66,12 @@ const paymentService = {
   // POST /api/payments/initiate
   // Amount and ownership are verified against Order Service — the client
   // only supplies orderId (+ optional Idempotency-Key and paymentMethod).
-  // paymentMethod is informational only: it is stored for reporting/audit
-  // but never sent to the provider — the actual method (UPI/card/netbanking)
-  // is chosen by the customer at the provider's checkout.
+  // paymentMethod is stored for reporting/audit. Two cases:
+  //   COD — no provider interaction at all: the payment is collected on
+  //         delivery, so the row is created SUCCESS and the order is
+  //         confirmed via the same callback verify/webhook use.
+  //   anything else (UPI/card/...) — the actual method is chosen at the
+  //         provider's checkout; paymentMethod stays informational.
   async initiatePayment({ userEmail, role, authToken, orderId, paymentMethod, idempotencyKey }) {
     if (!orderId) {
       throw new HttpError(400, 'orderId is required');
@@ -76,6 +79,7 @@ const paymentService = {
 
     const provider = getProvider();
     const requester = { email: userEmail, role };
+    const isCod = String(paymentMethod || '').trim().toUpperCase() === 'COD';
 
     // Idempotent replay: same key returns the existing payment.
     if (idempotencyKey) {
@@ -141,8 +145,8 @@ const paymentService = {
             amount,
             currency,
             paymentMethod: paymentMethod || null,
-            provider: provider.name,
-            status: 'INITIATED',
+            provider: isCod ? 'cod' : provider.name,
+            status: isCod ? 'SUCCESS' : 'INITIATED',
             idempotencyKey: idempotencyKey || null,
           },
         });
@@ -163,6 +167,19 @@ const paymentService = {
       return toResponse(outcome.existing, { simulated: provider.simulated });
     }
     let payment = outcome.created;
+
+    // COD: skip the provider entirely — payment is collected physically
+    // on delivery. Confirm the order through the same callback used by
+    // verify/webhook so the order state machine stays identical.
+    if (isCod) {
+      try {
+        await orderClient.postPaymentStatus(payment.orderId, 'SUCCESS');
+      } catch (err) {
+        console.error(
+          `order payment-status callback failed for order ${payment.orderId}: ${err.message}`);
+      }
+      return toResponse(payment, { simulated: provider.simulated });
+    }
 
     // Ask the provider for a payable order. On failure mark the payment
     // FAILED so it doesn't linger as a phantom INITIATED record.

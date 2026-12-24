@@ -707,3 +707,54 @@ test('webhook order-callback 4xx is permanent — event still processed', async 
   assert.strictEqual(res.received, true);
   assert.strictEqual(webhookEvents.size, 1); // marker kept — no infinite retries
 });
+
+// ---------- cash on delivery ----------
+
+test('COD initiate skips provider and returns SUCCESS payment', async () => {
+  providerBehaviour.createOrderError = new Error('provider must not be called');
+
+  const p = await initiate({ paymentMethod: 'COD' });
+
+  assert.strictEqual(p.status, 'SUCCESS');
+  assert.strictEqual(p.provider, 'cod');
+  assert.strictEqual(p.providerOrderId, null);
+  assert.strictEqual(p.paymentMethod, 'COD');
+  assert.strictEqual(p.amount, 499);
+});
+
+test('COD initiate confirms the order via payment-status callback', async () => {
+  await initiate({ paymentMethod: 'COD' });
+
+  assert.deepStrictEqual(orderStatusCalls, [{ orderId: 'order-1', outcome: 'SUCCESS' }]);
+});
+
+test('COD initiate is case-insensitive', async () => {
+  const p = await initiate({ paymentMethod: 'cod' });
+  assert.strictEqual(p.status, 'SUCCESS');
+  assert.strictEqual(p.provider, 'cod');
+});
+
+test('COD payment replay via idempotency key returns same payment', async () => {
+  const first = await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-1' });
+  providerBehaviour.createOrderError = new Error('must not be called');
+
+  const replay = await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-1' });
+
+  assert.strictEqual(replay.id, first.id);
+  assert.strictEqual(replay.status, 'SUCCESS');
+});
+
+test('COD order cannot be initiated twice with a different key', async () => {
+  await initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-a' });
+
+  await assert.rejects(
+    () => initiate({ paymentMethod: 'COD', idempotencyKey: 'cod-key-b' }),
+    (err) => err instanceof HttpError && err.statusCode === 409
+  );
+});
+
+test('non-COD payment still goes through provider flow', async () => {
+  const p = await initiate({ paymentMethod: 'upi' });
+  assert.strictEqual(p.status, 'PENDING');
+  assert.strictEqual(p.providerOrderId, 'prov_order_1');
+});

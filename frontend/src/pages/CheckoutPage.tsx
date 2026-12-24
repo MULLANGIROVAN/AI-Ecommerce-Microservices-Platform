@@ -1,9 +1,9 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CheckCircle2, XCircle, Clock, Lock, AlertTriangle, CreditCard } from 'lucide-react'
+import { CheckCircle2, XCircle, Clock, Lock, AlertTriangle, CreditCard, Banknote, Smartphone } from 'lucide-react'
 import { useCart } from '@/context/CartContext'
 import { formatPrice, formatDate } from '@/utils/format'
-import { placeOrderAndPay, payExistingOrder, type CheckoutResult, type CheckoutStage } from '@/services/checkout'
+import { placeOrderAndPay, payExistingOrder, type CheckoutResult, type CheckoutStage, type PaymentMethod } from '@/services/checkout'
 import { getOrder } from '@/services/orders'
 import { Button } from '@/components/ui/button'
 import { Loading } from '@/components/common/Loading'
@@ -23,13 +23,14 @@ export function CheckoutPage() {
   const [stage, setStage] = useState<CheckoutStage>('idle')
   const [result, setResult] = useState<CheckoutResult | null>(null)
   const [retrying, setRetrying] = useState(false)
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI')
 
   const processing = stage !== 'idle' && stage !== 'done' && stage !== 'order-unknown'
 
   const onPlaceOrder = async () => {
     if (processing) return // duplicate-submit guard
     setResult(null)
-    const res = await placeOrderAndPay(lines, { onStage: setStage })
+    const res = await placeOrderAndPay(lines, { onStage: setStage, paymentMethod })
     setResult(res)
     setStage(res.stage)
     // Order creation is the established outcome — safe to clear the cart
@@ -65,13 +66,16 @@ export function CheckoutPage() {
 
   if (result?.stage === 'done' && result.order) {
     const { order } = result
+    const isCod = paymentMethod === 'COD'
     const paid = result.paymentStatus === 'SUCCESS'
     const failed = result.paymentStatus === 'FAILED'
     const pending = !paid && !failed
 
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center">
-        {paid ? (
+        {isCod ? (
+          <CheckCircle2 className="mx-auto h-16 w-16 text-brand-500" />
+        ) : paid ? (
           <CheckCircle2 className="mx-auto h-16 w-16 text-brand-500" />
         ) : failed ? (
           <XCircle className="mx-auto h-16 w-16 text-red-500" />
@@ -79,13 +83,18 @@ export function CheckoutPage() {
           <Clock className="mx-auto h-16 w-16 text-amber-500" />
         )}
         <h1 className="mt-4 text-2xl font-bold text-ink-900">
-          {paid ? 'Payment successful!' : failed ? 'Payment failed' : 'Payment pending'}
+          {isCod ? 'Order placed!' : paid ? 'Payment successful!' : failed ? 'Payment failed' : 'Payment pending'}
         </h1>
         <p className="mt-2 text-sm text-ink-500">
           Order <span className="font-mono font-semibold">{order.id.slice(0, 8)}</span> ·{' '}
           {formatPrice(Number(order.totalAmount))} · placed {formatDate(order.createdAt)}
         </p>
-        {result.simulated && (
+        {isCod && (
+          <p className="mt-3 inline-block rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">
+            Cash on Delivery — pay {formatPrice(Number(order.totalAmount))} when your order arrives
+          </p>
+        )}
+        {result.simulated && !isCod && (
           <p className="mt-3 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
             Simulation / Test Payment — no real money was charged
           </p>
@@ -197,21 +206,57 @@ export function CheckoutPage() {
               </p>
             </section>
 
-            {/* Payment method — simulated provider only */}
+            {/* Payment method */}
             <section className="rounded-xl border border-ink-200 bg-white p-6">
               <h2 className="flex items-center gap-2 font-bold text-ink-900">
-                <CreditCard className="h-5 w-5 text-brand-600" /> Payment
+                <CreditCard className="h-5 w-5 text-brand-600" /> Payment method
               </h2>
-              <label className="mt-4 flex cursor-default items-center gap-3 rounded-lg border border-brand-500 bg-brand-50 p-4">
-                <input type="radio" checked readOnly className="accent-brand-600" />
-                <div>
-                  <p className="text-sm font-semibold text-ink-900">Simulated payment (test mode)</p>
-                  <p className="text-xs text-ink-500">
-                    The backend payment provider is in simulation — verify returns a test
-                    outcome. No real money is charged. Razorpay checkout comes later.
-                  </p>
-                </div>
-              </label>
+              <div className="mt-4 space-y-3">
+                <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors ${
+                    paymentMethod === 'UPI'
+                      ? 'border-brand-500 bg-brand-50'
+                      : 'border-ink-200 hover:border-ink-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    checked={paymentMethod === 'UPI'}
+                    onChange={() => setPaymentMethod('UPI')}
+                    className="accent-brand-600"
+                  />
+                  <Smartphone className="h-5 w-5 text-brand-600" />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold text-ink-900">UPI / Razorpay</p>
+                    <p className="text-xs text-ink-500">
+                      Pay online via UPI, cards or netbanking — powered by Razorpay.
+                    </p>
+                  </div>
+                </label>
+                <label
+                  className={`flex cursor-pointer items-center gap-3 rounded-lg border p-4 transition-colors ${
+                    paymentMethod === 'COD'
+                      ? 'border-brand-500 bg-brand-50'
+                      : 'border-ink-200 hover:border-ink-300'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment-method"
+                    checked={paymentMethod === 'COD'}
+                    onChange={() => setPaymentMethod('COD')}
+                    className="accent-brand-600"
+                  />
+                  <Banknote className="h-5 w-5 text-brand-600" />
+                  <div className="flex-1">
+                    <p className="text-sm font-semibold text-ink-900">Cash on Delivery</p>
+                    <p className="text-xs text-ink-500">
+                      Pay in cash when your order arrives — no online payment needed.
+                    </p>
+                  </div>
+                </label>
+              </div>
             </section>
           </div>
 
@@ -223,7 +268,7 @@ export function CheckoutPage() {
               <div className="flex justify-between"><dt className="text-ink-500">Order total (final at placement)</dt><dd className="font-bold">{formatPrice(subtotal)}</dd></div>
             </dl>
             <Button size="lg" className="mt-6 w-full" onClick={onPlaceOrder} disabled={processing}>
-              <Lock className="h-4 w-4" /> Place order &amp; pay
+              <Lock className="h-4 w-4" /> {paymentMethod === 'COD' ? 'Place order' : 'Place order & pay'}
             </Button>
             <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-ink-400">
               <Lock className="h-3 w-3" /> Orders are idempotent — safe to retry

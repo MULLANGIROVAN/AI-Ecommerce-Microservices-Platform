@@ -94,6 +94,12 @@ export type CheckoutStage =
   | 'done'
   | 'order-unknown' // createOrder outcome ambiguous (timeout/network)
 
+// 'UPI' goes through the payment provider (Razorpay when keys are
+// configured, mock otherwise). 'COD' skips the provider entirely —
+// payment-service records the payment as SUCCESS and confirms the
+// order; cash is collected on delivery.
+export type PaymentMethod = 'UPI' | 'COD'
+
 export interface CheckoutResult {
   stage: CheckoutStage
   order?: Order
@@ -106,6 +112,7 @@ export interface CheckoutResult {
 
 export interface CheckoutDeps {
   onStage?: (stage: CheckoutStage) => void
+  paymentMethod?: PaymentMethod
 }
 
 // Runs the full purchase: revalidate -> create order (idempotent) ->
@@ -145,17 +152,21 @@ export async function placeOrderAndPay(
   // Order creation is established — the idempotency key has done its job.
   clearOrderIdempotencyKey()
 
+  const method: PaymentMethod = deps.paymentMethod ?? 'UPI'
   emit('initiating-payment')
   let paymentId: string
   let simulated = false
+  let initialStatus: string | undefined
   try {
     const payment = await initiatePayment({
       orderId: order.id,
+      paymentMethod: method,
       // Deterministic key: retries of THIS order's payment are idempotent.
       idempotencyKey: `checkout-${order.id}`,
     })
     paymentId = payment.id
     simulated = payment.simulated
+    initialStatus = payment.status
   } catch (e) {
     const err = normalizeError(e)
     return {
@@ -163,6 +174,11 @@ export async function placeOrderAndPay(
       order,
       error: `Order ${order.id.slice(0, 8)} created, but payment could not be started: ${err.message}. You can retry payment from the order page.`,
     }
+  }
+
+  // COD resolves at initiation — there is no provider to verify against.
+  if (method === 'COD') {
+    return { stage: 'done', order, paymentId, paymentStatus: initialStatus ?? 'SUCCESS', simulated }
   }
 
   emit('verifying-payment')
