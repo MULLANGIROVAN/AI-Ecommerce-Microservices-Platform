@@ -48,6 +48,11 @@ export function ProductCard({ product, className }: ProductCardProps) {
             Out of stock
           </span>
         )}
+        {!outOfStock && product.stockQuantity <= 10 && (
+          <span className="absolute left-3 top-3 rounded-full bg-amber-500 px-2.5 py-1 text-xs font-semibold text-white">
+            Only {product.stockQuantity} left
+          </span>
+        )}
         <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-medium text-ink-700 backdrop-blur">
           {product.category}
         </span>

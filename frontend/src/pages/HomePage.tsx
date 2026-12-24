@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Sparkles, Truck, ShieldCheck, Headphones } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, Sparkles, Truck, ShieldCheck, Headphones, Banknote, RotateCcw } from 'lucide-react'
 import { ProductCard } from '@/components/common/ProductCard'
 import { RecommendationSection } from '@/components/common/RecommendationSection'
 import { SectionHeading } from '@/components/common/SectionHeading'
@@ -78,7 +78,11 @@ export function HomePage() {
               Smart product discovery
             </span>
             <h1 className="mt-5 text-4xl font-extrabold leading-tight tracking-tight text-white sm:text-5xl lg:text-6xl">
-              Shopping, intelligently curated for you
+              Shopping,{" "}
+              <span className="bg-gradient-to-r from-brand-400 to-brand-300 bg-clip-text text-transparent">
+                intelligently
+              </span>{" "}
+              curated for you
             </h1>
             <p className="mt-5 max-w-lg text-lg text-ink-300">
               Discover products picked by our recommendation engine — similar items,
@@ -87,9 +91,9 @@ export function HomePage() {
             <div className="mt-8 flex flex-wrap gap-3">
               <Link
                 to="/products"
-                className="inline-flex h-12 items-center gap-2 rounded-lg bg-brand-500 px-6 text-base font-semibold text-white transition-colors hover:bg-brand-400"
+                className="group inline-flex h-12 items-center gap-2 rounded-lg bg-brand-500 px-6 text-base font-semibold text-white shadow-lg shadow-brand-500/25 transition-all hover:bg-brand-400 hover:shadow-brand-400/30"
               >
-                Shop now <ArrowRight className="h-4 w-4" />
+                Shop now <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
               </Link>
               {isAuthenticated && (
                 <Link
@@ -99,6 +103,13 @@ export function HomePage() {
                   New arrivals
                 </Link>
               )}
+            </div>
+            {/* Trust cues */}
+            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-ink-400">
+              <span className="flex items-center gap-1.5"><Truck className="h-3.5 w-3.5 text-brand-400" /> Free shipping ₹999+</span>
+              <span className="flex items-center gap-1.5"><Banknote className="h-3.5 w-3.5 text-brand-400" /> COD available</span>
+              <span className="flex items-center gap-1.5"><ShieldCheck className="h-3.5 w-3.5 text-brand-400" /> Secure checkout</span>
+              <span className="flex items-center gap-1.5"><RotateCcw className="h-3.5 w-3.5 text-brand-400" /> Easy returns</span>
             </div>
           </div>
           <div className="grid w-full max-w-md grid-cols-2 gap-4">
@@ -131,10 +142,11 @@ export function HomePage() {
 
       {/* Trust strip */}
       <section className="border-b border-ink-200 bg-white">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-6 px-4 py-8 sm:grid-cols-3 sm:px-6">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-4">
           {[
             { icon: Truck, title: 'Free shipping', text: 'On all orders over ₹999' },
-            { icon: ShieldCheck, title: 'Secure payments', text: 'Verified checkout flow' },
+            { icon: ShieldCheck, title: 'Secure payments', text: 'UPI, cards & COD' },
+            { icon: Banknote, title: 'Cash on Delivery', text: 'Pay when it arrives' },
             { icon: Headphones, title: '24/7 support', text: 'We are here to help' },
           ].map(({ icon: Icon, title, text }) => (
             <div key={title} className="flex items-center gap-3">
@@ -172,8 +184,11 @@ export function HomePage() {
                 ) : (
                   <div className="flex aspect-[4/3] w-full items-center justify-center bg-ink-100 text-sm text-ink-400">{cat}</div>
                 )}
-                <div className="absolute inset-0 bg-gradient-to-t from-ink-950/70 to-transparent" />
-                <span className="absolute bottom-3 left-3 text-lg font-bold text-white">{cat}</span>
+                <div className="absolute inset-0 bg-gradient-to-t from-ink-950/70 to-transparent transition-opacity group-hover:from-ink-950/80" />
+                <span className="absolute bottom-3 left-3 flex items-center gap-1.5 text-lg font-bold text-white">
+                  {cat}
+                  <ArrowUpRight className="h-4 w-4 opacity-0 transition-all duration-200 group-hover:translate-x-0.5 group-hover:opacity-100" />
+                </span>
               </Link>
             ))}
           </div>

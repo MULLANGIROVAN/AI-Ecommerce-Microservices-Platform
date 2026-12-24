@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Link } from 'react-router-dom'
+import { Truck } from 'lucide-react'
 import { Navbar } from '@/components/layout/Navbar'
 import { Footer } from '@/components/layout/Footer'
 import { ProtectedRoute, GuestRoute } from '@/components/common/ProtectedRoute'
@@ -23,6 +24,19 @@ import { ErrorBoundary } from '@/components/common/ErrorBoundary'
 export function AppRoutes() {
   return (
     <div className="flex min-h-screen flex-col">
+      {/* Announcement bar */}
+      <div className="bg-ink-950 text-center text-xs font-medium text-ink-300">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 py-2">
+          <Truck className="h-3.5 w-3.5 text-brand-400" />
+          <span>Free shipping on orders over ₹999</span>
+          <span className="hidden text-ink-600 sm:inline">•</span>
+          <span className="hidden sm:inline">Cash on Delivery available</span>
+          <span className="hidden text-ink-600 md:inline">•</span>
+          <Link to="/products" className="hidden text-brand-300 underline-offset-2 hover:underline md:inline">
+            Shop now
+          </Link>
+        </div>
+      </div>
       <Navbar />
       <main className="flex-1">
         <ErrorBoundary>
