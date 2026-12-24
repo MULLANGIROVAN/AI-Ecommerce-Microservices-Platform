@@ -1,4 +1,4 @@
-# AI Commerce — Frontend
+# ShopSphere — Frontend
 
 React SPA for the AI E-Commerce Microservices Platform. Talks to the
 backend **only through the API Gateway** (`VITE_API_BASE_URL`).

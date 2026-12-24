@@ -78,7 +78,7 @@ export function Footer() {
         ))}
       </div>
       <div className="border-t border-white/10 py-5 text-center text-xs text-ink-500">
-        © {CURRENT_YEAR} AI Commerce. Built on a microservices platform.
+        © {CURRENT_YEAR} ShopSphere. Built on a microservices platform.
       </div>
     </footer>
   )

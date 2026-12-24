@@ -62,7 +62,7 @@ export function RegisterPage() {
       <div className="w-full max-w-md animate-fade-in">
         <div className="rounded-2xl border border-ink-200 bg-white p-8 shadow-sm">
           <h1 className="text-2xl font-bold text-ink-900">Create your account</h1>
-          <p className="mt-1 text-sm text-ink-500">Join AI Commerce for personalized recommendations.</p>
+          <p className="mt-1 text-sm text-ink-500">Join ShopSphere for personalized recommendations.</p>
 
           <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
             <div>
