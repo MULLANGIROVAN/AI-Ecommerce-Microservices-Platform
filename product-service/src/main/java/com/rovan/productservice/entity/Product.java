@@ -46,6 +46,17 @@ public class Product {
     @Column(length = 1000)
     private String imageUrl;
 
+    // Denormalized review aggregate — recalculated transactionally by
+    // ReviewService on every review create/update/delete so product
+    // listings never need a join or a second query.
+    @Column(precision = 3, scale = 2)
+    private BigDecimal ratingAvg;
+
+    // Nullable so ddl-auto=update can add the column to tables that
+    // already have rows; ReviewService always writes a concrete value.
+    @Column
+    private Integer ratingCount = 0;
+
     public Product() {
     }
 
@@ -112,5 +123,21 @@ public class Product {
 
     public LocalDateTime getCreatedAt() {
         return createdAt;
+    }
+
+    public BigDecimal getRatingAvg() {
+        return ratingAvg;
+    }
+
+    public void setRatingAvg(BigDecimal ratingAvg) {
+        this.ratingAvg = ratingAvg;
+    }
+
+    public Integer getRatingCount() {
+        return ratingCount != null ? ratingCount : 0;
+    }
+
+    public void setRatingCount(Integer ratingCount) {
+        this.ratingCount = ratingCount;
     }
 }

@@ -5,6 +5,8 @@ import { getProductById, getProductsByCategory } from '@/services/products'
 import { useRecommendations } from '@/hooks/useRecommendations'
 import { useAuth } from '@/context/AuthContext'
 import { ProductCard } from '@/components/common/ProductCard'
+import { ProductReviews } from '@/components/common/ProductReviews'
+import { StarRating } from '@/components/common/StarRating'
 import { RecommendationSection } from '@/components/common/RecommendationSection'
 import { SectionHeading } from '@/components/common/SectionHeading'
 import { Loading as LoadingSpinner } from '@/components/common/Loading'
@@ -117,6 +119,13 @@ export function ProductDetailsPage() {
         <div>
           <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{product.category}</span>
           <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-ink-900 sm:text-4xl">{product.name}</h1>
+          {(product.ratingCount ?? 0) > 0 && product.ratingAvg != null && (
+            <div className="mt-2 flex items-center gap-2">
+              <StarRating rating={Number(product.ratingAvg)} />
+              <span className="text-sm font-semibold text-ink-800">{Number(product.ratingAvg).toFixed(1)}</span>
+              <span className="text-sm text-ink-500">· {product.ratingCount} review{product.ratingCount === 1 ? '' : 's'}</span>
+            </div>
+          )}
           <p className="mt-4 text-3xl font-extrabold tracking-tight text-brand-700">{formatPrice(product.price)}</p>
           <p className="mt-4 leading-relaxed text-ink-600">{product.description ?? 'No description available.'}</p>
 
@@ -211,6 +220,15 @@ export function ProductDetailsPage() {
           </div>
         </>
       )}
+
+      <ProductReviews
+        productId={product.id}
+        onChanged={() => {
+          // Refresh the product so the rating aggregate updates without
+          // a full page reload.
+          getProductById(product.id).then((p) => p && setProduct(p)).catch(() => {})
+        }}
+      />
 
       {related.length > 0 && (
         <section className="mt-16">

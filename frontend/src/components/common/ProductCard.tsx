@@ -4,6 +4,7 @@ import { useState } from 'react'
 import type { Product } from '@/types'
 import { useCart } from '@/context/CartContext'
 import { useWishlist } from '@/context/WishlistContext'
+import { StarRating } from '@/components/common/StarRating'
 import { formatPrice } from '@/utils/format'
 import { cn } from '@/lib/utils'
 
@@ -86,6 +87,13 @@ export function ProductCard({ product, className }: ProductCardProps) {
         </h3>
         {product.description && (
           <p className="line-clamp-2 text-xs text-ink-500">{product.description}</p>
+        )}
+        {(product.ratingCount ?? 0) > 0 && product.ratingAvg != null && (
+          <div className="flex items-center gap-1.5 pt-1">
+            <StarRating rating={Number(product.ratingAvg)} starClassName="h-3.5 w-3.5" />
+            <span className="text-xs font-medium text-ink-600">{Number(product.ratingAvg).toFixed(1)}</span>
+            <span className="text-xs text-ink-400">({product.ratingCount})</span>
+          </div>
         )}
         <div className="flex items-center justify-between pt-3">
           <span className="text-lg font-extrabold tracking-tight text-ink-900">{formatPrice(product.price)}</span>

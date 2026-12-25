@@ -52,10 +52,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Public product browsing (GET only)
+        // Public product browsing (GET only) — includes reviews, which
+        // are readable by anyone like the product itself.
         if ("GET".equalsIgnoreCase(method)
                 && (path.equals("/api/products")
                 || path.matches("/api/products/\\d+")
+                || path.matches("/api/products/\\d+/reviews")
                 || path.equals("/api/products/search")
                 || path.matches("/api/products/category/[^/]+"))) {
 
@@ -98,10 +100,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        // Product modifications require ADMIN; reads need any valid token
+        // Product modifications require ADMIN — except review writes,
+        // which any authenticated customer may perform (ownership is
+        // enforced downstream by product-service).
         if (!"GET".equalsIgnoreCase(method)
                 && (path.equals("/api/products")
-                || path.startsWith("/api/products/"))) {
+                || (path.startsWith("/api/products/")
+                    && !path.matches("/api/products/\\d+/reviews(/\\d+)?")))) {
 
             Claims claims = jwtService.extractClaims(token);
             String role = claims.get("role", String.class);

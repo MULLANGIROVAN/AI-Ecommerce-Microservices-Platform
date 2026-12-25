@@ -57,6 +57,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // valid customer JWT in addition to the internal token.
         boolean isStockOperation = path.matches("/api/products/\\d+/(reserve|release)");
         boolean isReleaseOperation = path.matches("/api/products/\\d+/release");
+        // Reviews are customer-facing: any authenticated user may create
+        // or delete their own — ownership/ADMIN is enforced in the service.
+        boolean isReviewOperation = path.matches("/api/products/\\d+/reviews(/\\d+)?");
 
         if (isStockOperation) {
             String internalToken = request.getHeader("X-Internal-Token");
@@ -101,8 +104,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String email = claims.getSubject();
         String role = claims.get("role", String.class);
 
-        // Only ADMIN can modify products (stock ops were authorized above)
-        if (!isStockOperation && !"ADMIN".equals(role)) {
+        // Only ADMIN can modify products — except stock ops (internal
+        // token above) and reviews (any authenticated customer).
+        if (!isStockOperation && !isReviewOperation && !"ADMIN".equals(role)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN,
                     "Only ADMIN can modify products");
             return;

@@ -1,5 +1,5 @@
 import api from './api'
-import type { PagedResponse, Product } from '@/types'
+import type { PagedResponse, Product, ProductReview } from '@/types'
 
 // Product Service contract (verified against ProductController/ProductResponse):
 //   GET /api/products?page&size&sort&direction -> Spring Page<ProductResponse>
@@ -45,6 +45,27 @@ export async function searchProductsByName(name: string): Promise<Product[]> {
 export async function getProductsByCategory(category: string): Promise<Product[]> {
   const res = await api.get<Product[]>(`/api/products/category/${encodeURIComponent(category)}`)
   return res.data
+}
+
+// --- Reviews (public reads; writes need any authenticated JWT) ---------
+
+export async function getProductReviews(productId: number): Promise<ProductReview[]> {
+  const res = await api.get<ProductReview[]>(`/api/products/${productId}/reviews`)
+  return res.data
+}
+
+// One review per user per product — resubmitting updates the existing
+// review server-side.
+export async function upsertProductReview(
+  productId: number,
+  review: { rating: number; comment?: string },
+): Promise<ProductReview> {
+  const res = await api.post<ProductReview>(`/api/products/${productId}/reviews`, review)
+  return res.data
+}
+
+export async function deleteProductReview(productId: number, reviewId: number): Promise<void> {
+  await api.delete(`/api/products/${productId}/reviews/${reviewId}`)
 }
 
 // --- Admin operations (require role=ADMIN — enforced by gateway AND

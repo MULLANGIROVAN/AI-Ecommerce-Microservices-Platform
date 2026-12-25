@@ -7,9 +7,14 @@ import { ErrorState } from '@/components/common/ErrorState'
 import { formatPrice, formatDate } from '@/utils/format'
 import type { Order } from '@/types'
 
+// Mirrors AdminInventory's threshold so the dashboard and the inventory
+// tab agree on what "low" means.
+const LOW_STOCK_THRESHOLD = 10
+
 interface Stats {
   totalProducts: number | null
   outOfStock: number | null
+  lowStock: number | null
   totalOrders: number | null
   orderValue: number | null // sum of non-cancelled order totals (all fetched orders)
   statusCounts: Record<string, number>
@@ -19,6 +24,7 @@ interface Stats {
 const EMPTY: Stats = {
   totalProducts: null,
   outOfStock: null,
+  lowStock: null,
   totalOrders: null,
   orderValue: null,
   statusCounts: {},
@@ -49,6 +55,9 @@ export function AdminOverview() {
         setStats({
           totalProducts: products.totalElements,
           outOfStock: products.content.filter((p) => p.stockQuantity <= 0).length,
+          lowStock: products.content.filter(
+            (p) => p.stockQuantity > 0 && p.stockQuantity < LOW_STOCK_THRESHOLD,
+          ).length,
           totalOrders: orders.totalElements,
           orderValue: value,
           statusCounts: counts,
@@ -65,7 +74,7 @@ export function AdminOverview() {
   if (error) return <ErrorState message={error} onRetry={load} />
 
   const cards = [
-    { label: 'Total products', value: stats.totalProducts ?? '—', icon: Package, sub: `${stats.outOfStock ?? 0} out of stock` },
+    { label: 'Total products', value: stats.totalProducts ?? '—', icon: Package, sub: `${stats.outOfStock ?? 0} out of stock · ${stats.lowStock ?? 0} low stock` },
     { label: 'Total orders', value: stats.totalOrders ?? '—', icon: ShoppingCart, sub: `${stats.statusCounts.CONFIRMED ?? 0} confirmed` },
     { label: 'Order value', value: stats.orderValue != null ? formatPrice(stats.orderValue) : '—', icon: Wallet, sub: 'sum of non-cancelled orders' },
     { label: 'Pending payment', value: stats.statusCounts.PAYMENT_PENDING ?? 0, icon: PackageX, sub: 'awaiting payment' },

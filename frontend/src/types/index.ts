@@ -9,7 +9,20 @@ export interface Product {
   stockQuantity: number
   category: string
   imageUrl?: string
+  // Denormalized review aggregate — null/0 until the product has reviews.
+  ratingAvg?: number | null
+  ratingCount?: number
   createdAt?: string
+}
+
+// Product Service review DTO (verified against ReviewResponse).
+export interface ProductReview {
+  id: number
+  productId: number
+  userEmail: string
+  rating: number
+  comment?: string | null
+  createdAt: string
 }
 
 export interface PagedResponse<T> {

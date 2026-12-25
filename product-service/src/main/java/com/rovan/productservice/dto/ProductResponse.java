@@ -11,6 +11,8 @@ public class ProductResponse {
     private String category;
     private String imageUrl;
     private Integer stockQuantity;
+    private BigDecimal ratingAvg;
+    private Integer ratingCount;
 
     public ProductResponse() {
     }
@@ -22,7 +24,9 @@ public class ProductResponse {
             BigDecimal price,
             String category,
             String imageUrl,
-            Integer stockQuantity) {
+            Integer stockQuantity,
+            BigDecimal ratingAvg,
+            Integer ratingCount) {
 
         this.id = id;
         this.name = name;
@@ -31,6 +35,8 @@ public class ProductResponse {
         this.category = category;
         this.imageUrl = imageUrl;
         this.stockQuantity = stockQuantity;
+        this.ratingAvg = ratingAvg;
+        this.ratingCount = ratingCount;
     }
 
     public Long getId() {
@@ -87,6 +93,22 @@ public class ProductResponse {
 
     public void setStockQuantity(Integer stockQuantity) {
         this.stockQuantity = stockQuantity;
+    }
+
+    public BigDecimal getRatingAvg() {
+        return ratingAvg;
+    }
+
+    public void setRatingAvg(BigDecimal ratingAvg) {
+        this.ratingAvg = ratingAvg;
+    }
+
+    public Integer getRatingCount() {
+        return ratingCount;
+    }
+
+    public void setRatingCount(Integer ratingCount) {
+        this.ratingCount = ratingCount;
     }
 
 }

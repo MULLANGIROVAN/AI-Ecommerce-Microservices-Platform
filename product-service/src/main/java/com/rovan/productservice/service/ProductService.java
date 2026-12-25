@@ -159,7 +159,9 @@ public class ProductService {
                 product.getPrice(),
                 product.getCategory(),
                 product.getImageUrl(),
-                product.getStockQuantity()
+                product.getStockQuantity(),
+                product.getRatingAvg(),
+                product.getRatingCount()
         );
     }
 
