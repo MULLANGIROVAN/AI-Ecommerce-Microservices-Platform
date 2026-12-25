@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const cartRoutes = require('./routes/cart.routes');
+const wishlistRoutes = require('./routes/wishlist.routes');
 const errorMiddleware = require('./middleware/error.middleware');
 
 const app = express();
@@ -12,6 +13,7 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/cart', cartRoutes);
+app.use('/api/wishlist', wishlistRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

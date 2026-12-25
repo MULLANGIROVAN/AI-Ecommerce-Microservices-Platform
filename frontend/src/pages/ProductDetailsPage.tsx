@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, Minus, Plus, ShoppingCart, Truck, ShieldCheck, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Heart, Minus, Plus, ShoppingCart, Truck, ShieldCheck, RotateCcw } from 'lucide-react'
 import { getProductById, getProductsByCategory } from '@/services/products'
 import { useRecommendations } from '@/hooks/useRecommendations'
 import { useAuth } from '@/context/AuthContext'
@@ -9,6 +9,7 @@ import { RecommendationSection } from '@/components/common/RecommendationSection
 import { SectionHeading } from '@/components/common/SectionHeading'
 import { Loading as LoadingSpinner } from '@/components/common/Loading'
 import { useCart } from '@/context/CartContext'
+import { useWishlist } from '@/context/WishlistContext'
 import { formatPrice } from '@/utils/format'
 import { Button } from '@/components/ui/button'
 import type { Product } from '@/types'
@@ -17,6 +18,7 @@ export function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>()
   const productId = id && /^\d+$/.test(id) ? Number(id) : null
   const { addItem } = useCart()
+  const { has, toggle, full } = useWishlist()
   const { isAuthenticated } = useAuth()
   const [product, setProduct] = useState<Product | null>(null)
   const [related, setRelated] = useState<Product[]>([])
@@ -86,6 +88,10 @@ export function ProductDetailsPage() {
   }
 
   const outOfStock = product.stockQuantity <= 0
+  const wishlisted = has(product.id)
+  const wishlistFull = full && !wishlisted
+
+  const onWishlist = () => toggle(product)
 
   const onAdd = () => {
     addItem(product, quantity)
@@ -144,6 +150,22 @@ export function ProductDetailsPage() {
               <ShoppingCart className="h-4 w-4" />
               {added ? 'Added to cart ✓' : outOfStock ? 'Out of stock' : 'Add to cart'}
             </Button>
+            <button
+              type="button"
+              onClick={onWishlist}
+              aria-label={wishlisted ? 'Remove from wishlist' : wishlistFull ? 'Wishlist is full (25 items max)' : 'Add to wishlist'}
+              aria-pressed={wishlisted}
+              title={wishlistFull ? 'Wishlist is full (25 items max)' : undefined}
+              className={
+                wishlisted
+                  ? 'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-500 text-white shadow-sm transition hover:bg-red-600'
+                  : wishlistFull
+                    ? 'flex h-12 w-12 shrink-0 cursor-not-allowed items-center justify-center rounded-xl border border-ink-200 text-ink-300'
+                    : 'flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-ink-300 text-ink-500 transition hover:border-red-300 hover:text-red-500'
+              }
+            >
+              <Heart className={wishlisted ? 'h-5 w-5 fill-current' : 'h-5 w-5'} />
+            </button>
           </div>
 
           <div className="mt-10 grid grid-cols-3 gap-4 rounded-2xl border border-ink-200 bg-ink-50 p-4">

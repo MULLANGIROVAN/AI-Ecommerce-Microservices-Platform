@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom'
-import { Plus, Check } from 'lucide-react'
+import { Plus, Check, Heart } from 'lucide-react'
 import { useState } from 'react'
 import type { Product } from '@/types'
 import { useCart } from '@/context/CartContext'
+import { useWishlist } from '@/context/WishlistContext'
 import { formatPrice } from '@/utils/format'
 import { cn } from '@/lib/utils'
 
@@ -13,8 +14,16 @@ interface ProductCardProps {
 
 export function ProductCard({ product, className }: ProductCardProps) {
   const { addItem } = useCart()
+  const { has, toggle, full } = useWishlist()
   const [added, setAdded] = useState(false)
   const outOfStock = product.stockQuantity <= 0
+  const wishlisted = has(product.id)
+  const wishlistFull = full && !wishlisted
+
+  const onWishlist = (e: React.MouseEvent) => {
+    e.preventDefault()
+    toggle(product)
+  }
 
   const onAdd = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -56,6 +65,19 @@ export function ProductCard({ product, className }: ProductCardProps) {
         <span className="absolute right-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-xs font-medium text-ink-700 backdrop-blur">
           {product.category}
         </span>
+        <button
+          type="button"
+          onClick={onWishlist}
+          aria-label={wishlisted ? `Remove ${product.name} from wishlist` : wishlistFull ? 'Wishlist is full (25 items max)' : `Add ${product.name} to wishlist`}
+          aria-pressed={wishlisted}
+          title={wishlistFull ? 'Wishlist is full (25 items max)' : undefined}
+          className={cn(
+            'absolute right-3 top-12 flex h-9 w-9 items-center justify-center rounded-full shadow-sm backdrop-blur transition-all active:scale-90',
+            wishlisted ? 'bg-red-500 text-white' : wishlistFull ? 'cursor-not-allowed bg-white/60 text-ink-300' : 'bg-white/90 text-ink-500 hover:text-red-500',
+          )}
+        >
+          <Heart className={cn('h-4 w-4', wishlisted && 'fill-current')} />
+        </button>
       </div>
 
       <div className="flex flex-1 flex-col gap-1 p-4">

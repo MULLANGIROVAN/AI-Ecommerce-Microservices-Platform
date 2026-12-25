@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { Menu, X, PackageSearch, Sparkles, Headset } from 'lucide-react'
+import { Menu, X, PackageSearch, Sparkles, Headset, Heart } from 'lucide-react'
 import { Logo } from '@/components/common/Logo'
 import { SUPPORT_CHAT_EVENT } from '@/components/common/SupportChat'
 import { SearchBar } from '@/components/common/SearchBar'
 import { CartButton } from '@/components/common/CartButton'
+import { WishlistButton } from '@/components/common/WishlistButton'
 import { UserMenu } from '@/components/common/UserMenu'
 import { NotificationBell } from '@/components/common/NotificationBell'
 import { cn } from '@/lib/utils'
@@ -64,6 +65,7 @@ export function Navbar() {
             Support
           </button>
           <NotificationBell />
+          <WishlistButton />
           <UserMenu />
           <CartButton />
         </nav>
@@ -71,6 +73,7 @@ export function Navbar() {
         {/* Mobile controls */}
         <div className="ml-auto flex items-center gap-1 md:hidden">
           <NotificationBell />
+          <WishlistButton />
           <CartButton />
           <button
             type="button"
@@ -99,6 +102,14 @@ export function Navbar() {
                 {l.label}
               </Link>
             ))}
+            <Link
+              to="/wishlist"
+              onClick={() => setMobileOpen(false)}
+              className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium text-ink-700 hover:bg-ink-100"
+            >
+              <Heart className="h-4 w-4 text-red-500" />
+              Wishlist
+            </Link>
             <button
               type="button"
               onClick={() => { openSupport(); setMobileOpen(false) }}

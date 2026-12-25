@@ -23,3 +23,16 @@ model CartItem {
   @@index([userEmail])
   @@map("cart_items")
 }
+
+// One row per (user, product) wishlist entry. Same identity rules as
+// CartItem — JWT subject only, no prices stored (products hydrate live).
+model WishlistItem {
+  id        String   @id @default(uuid())
+  userEmail String
+  productId Int
+  createdAt DateTime @default(now())
+
+  @@unique([userEmail, productId])
+  @@index([userEmail])
+  @@map("wishlist_items")
+}
