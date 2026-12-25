@@ -11,6 +11,10 @@ public enum OrderStatus {
     PROCESSING,
     SHIPPED,
     DELIVERED,
+    // Customer asked to cancel a paid order — waits for admin approval.
+    // Resolution (approve->CANCELLED+refund, reject->back to the stored
+    // previous status) happens only via the dedicated endpoints.
+    CANCEL_REQUESTED,
     CANCELLED;
 
     private static final Map<OrderStatus, Set<OrderStatus>> ALLOWED_TRANSITIONS = Map.of(
@@ -24,10 +28,11 @@ public enum OrderStatus {
             // orders (confirmed at checkout, unpaid until delivery). The
             // customer-facing UI restricts the button to COD orders;
             // once an order is PROCESSING+ it can no longer be cancelled.
-            CONFIRMED, Set.of(PROCESSING, CANCELLED),
-            PROCESSING, Set.of(SHIPPED),
+            CONFIRMED, Set.of(PROCESSING, CANCELLED, CANCEL_REQUESTED),
+            PROCESSING, Set.of(SHIPPED, CANCEL_REQUESTED),
             SHIPPED, Set.of(DELIVERED),
             DELIVERED, Set.of(),
+            CANCEL_REQUESTED, Set.of(CONFIRMED, PROCESSING, CANCELLED),
             CANCELLED, Set.of()
     );
 

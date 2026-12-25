@@ -1,8 +1,10 @@
 package com.rovan.orderservice.service;
 
 import com.rovan.orderservice.client.NotificationClient;
+import com.rovan.orderservice.client.PaymentClient;
 import com.rovan.orderservice.client.ProductClient;
 import com.rovan.orderservice.client.ProductInfo;
+import com.rovan.orderservice.client.UserClient;
 import com.rovan.orderservice.dto.OrderItemRequest;
 import com.rovan.orderservice.dto.OrderItemResponse;
 import com.rovan.orderservice.dto.OrderRequest;
@@ -44,17 +46,23 @@ public class OrderService {
     private final ProductClient productClient;
     private final StockReleaseTracker stockReleaseTracker;
     private final NotificationClient notificationClient;
+    private final UserClient userClient;
+    private final PaymentClient paymentClient;
 
     @PersistenceContext
     private EntityManager entityManager;
 
     public OrderService(OrderRepository orderRepository, ProductClient productClient,
                         StockReleaseTracker stockReleaseTracker,
-                        NotificationClient notificationClient) {
+                        NotificationClient notificationClient,
+                        UserClient userClient,
+                        PaymentClient paymentClient) {
         this.orderRepository = orderRepository;
         this.productClient = productClient;
         this.stockReleaseTracker = stockReleaseTracker;
         this.notificationClient = notificationClient;
+        this.userClient = userClient;
+        this.paymentClient = paymentClient;
     }
 
     @Transactional
@@ -182,14 +190,27 @@ public class OrderService {
         Order order = findWithLockOrThrow(id);
         OrderStatus current = order.getStatus();
 
+        // CANCEL_REQUESTED is resolved only through approve/reject-cancel —
+        // the generic status endpoint must not bypass the refund decision.
+        if (current == OrderStatus.CANCEL_REQUESTED) {
+            throw new OrderException(409,
+                    "Order has a pending cancellation request — approve or reject it instead");
+        }
+        if (newStatus == OrderStatus.CANCEL_REQUESTED) {
+            throw new OrderException(409,
+                    "CANCEL_REQUESTED is set by the customer cancel-request endpoint");
+        }
+
         if (!current.canTransitionTo(newStatus)) {
             throw new OrderException(409,
                     "Invalid status transition: " + current + " -> " + newStatus);
         }
 
-        // Cancelling via the admin path must release reserved stock too,
-        // same as the customer cancel endpoint.
+        // Cancelling must refund any successful payment BEFORE the status
+        // changes — a paid order is never cancelled without returning the
+        // money. A refund failure aborts the transition for retry.
         if (newStatus == OrderStatus.CANCELLED) {
+            refundIfPaid(order);
             releaseReservedStock(order, authToken);
         }
 
@@ -263,12 +284,120 @@ public class OrderService {
             throw new OrderException(409,
                     "Order cannot be cancelled in status: " + current);
         }
+        // A pending request must be resolved by an admin first — the
+        // customer cannot bypass the approval by hitting /cancel.
+        if (current == OrderStatus.CANCEL_REQUESTED) {
+            throw new OrderException(409,
+                    "A cancellation request is already pending admin approval");
+        }
+        // Paid orders (successful online payment) cannot be cancelled
+        // instantly — they go through the admin-approved cancel-request
+        // flow so the refund is issued. COD orders keep their cash
+        // payment PENDING and still cancel immediately.
+        if (current == OrderStatus.CONFIRMED && hasPaidPayment(order)) {
+            throw new OrderException(409,
+                    "Paid orders require admin-approved cancellation — use cancel-request");
+        }
 
         releaseReservedStock(order, authToken);
 
         transitionTo(order, OrderStatus.CANCELLED);
         Order saved = orderRepository.save(order);
         notify(saved, "ORDER_CANCELLED", Map.of());
+    }
+
+    // Customer asks to cancel an order that is already confirmed/
+    // processing — i.e. paid online. The request parks the order in
+    // CANCEL_REQUESTED until an admin approves (refund + cancel) or
+    // rejects (back to the previous status). Stock stays reserved while
+    // the request is pending.
+    @Transactional
+    public OrderResponse requestCancel(UUID id, String requesterEmail, String requesterRole) {
+        Order order = findWithLockOrThrow(id);
+        requireOwnershipOrAdmin(order, requesterEmail, requesterRole);
+
+        OrderStatus current = order.getStatus();
+        if (!current.canTransitionTo(OrderStatus.CANCEL_REQUESTED)) {
+            throw new OrderException(409,
+                    "Cancellation can only be requested before the order ships (current: "
+                            + current + ")");
+        }
+
+        order.setStatusBeforeCancelRequest(current);
+        transitionTo(order, OrderStatus.CANCEL_REQUESTED);
+        Order saved = orderRepository.save(order);
+        notify(saved, "GENERIC", Map.of(
+                "message", "Your cancellation request was received and is pending admin approval."));
+        return mapToResponse(saved);
+    }
+
+    // Admin approves a pending cancellation: refund the successful
+    // payment first (provider failure aborts everything so it can be
+    // retried), then release stock and cancel. COD/unpaid orders skip
+    // the refund step inside payment-service.
+    @Transactional
+    public OrderResponse approveCancel(UUID id, String actorRole, String authToken) {
+        requireAdmin(actorRole);
+        Order order = findWithLockOrThrow(id);
+        if (order.getStatus() != OrderStatus.CANCEL_REQUESTED) {
+            throw new OrderException(409, "Order has no pending cancellation request");
+        }
+
+        PaymentClient.RefundResult refund = refundIfPaid(order);
+        releaseReservedStock(order, authToken);
+        order.setStatusBeforeCancelRequest(null);
+        transitionTo(order, OrderStatus.CANCELLED);
+        Order saved = orderRepository.save(order);
+
+        Map<String, Object> ctx = new java.util.HashMap<>();
+        if (refund.refunded() && refund.refundAmount() != null) {
+            ctx.put("refund_amount", refund.refundAmount());
+        }
+        notify(saved, "ORDER_CANCELLED", ctx);
+        // The refund itself deserves an email — money moved.
+        if (refund.refunded()) {
+            notify(saved, "REFUND_CONFIRMATION", ctx);
+        }
+        return mapToResponse(saved);
+    }
+
+    // Admin rejects a pending cancellation: the order returns to the
+    // status it had when the request was filed.
+    @Transactional
+    public OrderResponse rejectCancel(UUID id, String actorRole, String reason) {
+        requireAdmin(actorRole);
+        Order order = findWithLockOrThrow(id);
+        if (order.getStatus() != OrderStatus.CANCEL_REQUESTED) {
+            throw new OrderException(409, "Order has no pending cancellation request");
+        }
+
+        OrderStatus restore = order.getStatusBeforeCancelRequest() != null
+                ? order.getStatusBeforeCancelRequest()
+                : OrderStatus.CONFIRMED;
+        order.setStatusBeforeCancelRequest(null);
+        transitionTo(order, restore);
+        Order saved = orderRepository.save(order);
+
+        String message = "Your cancellation request was rejected — your order continues as "
+                + restore.name().toLowerCase().replace('_', ' ') + ".";
+        if (reason != null && !reason.isBlank()) {
+            message += " Reason: " + reason.trim();
+        }
+        notify(saved, "GENERIC", Map.of("message", message));
+        return mapToResponse(saved);
+    }
+
+    // Null-safe wrappers — unit tests construct this service without the
+    // payment bean; production always has it.
+    private boolean hasPaidPayment(Order order) {
+        return paymentClient != null && paymentClient.hasSuccessfulPayment(order.getId());
+    }
+
+    private PaymentClient.RefundResult refundIfPaid(Order order) {
+        if (paymentClient == null) {
+            return new PaymentClient.RefundResult(false, null);
+        }
+        return paymentClient.refundByOrder(order.getId());
     }
 
     // Stock policy: units are reserved (decremented) at order creation and
@@ -386,15 +515,24 @@ public class OrderService {
             return;
         }
         java.util.HashMap<String, Object> context = new java.util.HashMap<>();
+        // Greet by the customer's profile name when they set one —
+        // templates fall back to "Hi there" when it's absent.
+        String displayName = userClient != null
+                ? userClient.getDisplayName(order.getUserEmail()) : null;
+        if (displayName != null) {
+            context.put("customer_name", displayName);
+        }
         context.put("total_amount", order.getTotalAmount() != null
                 ? order.getTotalAmount().toPlainString() : "0");
         context.put("currency", "INR");
         context.put("amount", order.getTotalAmount() != null
                 ? order.getTotalAmount().toPlainString() : "0");
         context.putAll(extra);
-        // Routine in-transit updates stay in the app inbox only; order
-        // milestones (placed/confirmed/cancelled/delivered) also email.
-        String channel = "SHIPPING_UPDATE".equals(type) ? "IN_APP" : "EMAIL";
+        // Email only for events where money or the order itself is
+        // confirmed — routine status updates stay in the app inbox.
+        // REFUND_CONFIRMATION is an email because money actually moved.
+        String channel = ("ORDER_CONFIRMATION".equals(type) || "REFUND_CONFIRMATION".equals(type))
+                ? "EMAIL" : "IN_APP";
         notificationClient.notify(order.getUserEmail(), type, order.getId(), context, channel);
     }
 
@@ -410,6 +548,7 @@ public class OrderService {
         response.setShippedAt(order.getShippedAt());
         response.setDeliveredAt(order.getDeliveredAt());
         response.setCancelledAt(order.getCancelledAt());
+        response.setStatusBeforeCancelRequest(order.getStatusBeforeCancelRequest());
         response.setItems(order.getItems().stream()
                 .map(item -> new OrderItemResponse(
                         item.getProductId(),

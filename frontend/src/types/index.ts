@@ -60,6 +60,7 @@ export type OrderStatus =
   | 'PROCESSING'
   | 'SHIPPED'
   | 'DELIVERED'
+  | 'CANCEL_REQUESTED'
   | 'CANCELLED'
 
 export interface OrderItem {
@@ -83,6 +84,9 @@ export interface Order {
   shippedAt?: string | null
   deliveredAt?: string | null
   cancelledAt?: string | null
+  // Set only while status === 'CANCEL_REQUESTED': the status the order
+  // returns to if the admin rejects the request.
+  statusBeforeCancelRequest?: OrderStatus | null
   items: OrderItem[]
 }
 

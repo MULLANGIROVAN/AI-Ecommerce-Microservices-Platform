@@ -56,6 +56,12 @@ public class Order {
     private LocalDateTime deliveredAt;
     private LocalDateTime cancelledAt;
 
+    // Status the order returns to if a CANCEL_REQUESTED is rejected —
+    // set when the customer files the request, cleared on resolution.
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private OrderStatus statusBeforeCancelRequest;
+
     public Order() {
     }
 
@@ -157,5 +163,13 @@ public class Order {
 
     public void setCancelledAt(LocalDateTime cancelledAt) {
         this.cancelledAt = cancelledAt;
+    }
+
+    public OrderStatus getStatusBeforeCancelRequest() {
+        return statusBeforeCancelRequest;
+    }
+
+    public void setStatusBeforeCancelRequest(OrderStatus statusBeforeCancelRequest) {
+        this.statusBeforeCancelRequest = statusBeforeCancelRequest;
     }
 }

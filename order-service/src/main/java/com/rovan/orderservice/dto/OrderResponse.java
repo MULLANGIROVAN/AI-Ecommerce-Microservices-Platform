@@ -20,6 +20,9 @@ public class OrderResponse {
     private LocalDateTime shippedAt;
     private LocalDateTime deliveredAt;
     private LocalDateTime cancelledAt;
+    // Populated only while status == CANCEL_REQUESTED: the status the
+    // order returns to if the request is rejected.
+    private OrderStatus statusBeforeCancelRequest;
 
     public OrderResponse() {
     }
@@ -110,5 +113,13 @@ public class OrderResponse {
 
     public void setCancelledAt(LocalDateTime cancelledAt) {
         this.cancelledAt = cancelledAt;
+    }
+
+    public OrderStatus getStatusBeforeCancelRequest() {
+        return statusBeforeCancelRequest;
+    }
+
+    public void setStatusBeforeCancelRequest(OrderStatus statusBeforeCancelRequest) {
+        this.statusBeforeCancelRequest = statusBeforeCancelRequest;
     }
 }

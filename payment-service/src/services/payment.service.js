@@ -320,6 +320,44 @@ const paymentService = {
     return toResponse(payment, { simulated: provider.simulated });
   },
 
+  // Internal lookup for order-service: the latest SUCCESS payment for an
+  // order, or null. Used to tell paid orders apart from COD/unpaid ones
+  // before allowing or denying a cancellation.
+  async getSuccessfulPaymentByOrder(orderId) {
+    const payment = await prisma.payment.findFirst({
+      where: { orderId, status: 'SUCCESS' },
+      orderBy: { createdAt: 'desc' },
+    });
+    return payment ? toResponse(payment, { simulated: getProvider().simulated }) : null;
+  },
+
+  // Internal orchestration for order-service's admin-approved cancel:
+  // fully refund the order's latest SUCCESS payment. refunded:false with
+  // NO_SUCCESS_PAYMENT means the order was never paid online (COD or
+  // unpaid) — callers may proceed with cancellation without a refund.
+  // Provider failures propagate as 502 so the order stays untouched and
+  // the admin can retry.
+  async refundByOrder(orderId) {
+    const payment = await prisma.payment.findFirst({
+      where: { orderId, status: 'SUCCESS' },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!payment) {
+      return { refunded: false, reason: 'NO_SUCCESS_PAYMENT' };
+    }
+    // Internal caller acts as admin — assertOwnerOrAdmin passes on role.
+    const refunded = await this.requestRefund(payment.id, {
+      email: payment.userEmail,
+      role: 'ADMIN',
+    });
+    return {
+      refunded: refunded.status === 'REFUNDED',
+      paymentId: refunded.id,
+      paymentStatus: refunded.status,
+      refundAmount: refunded.refundAmount ?? refunded.amount,
+    };
+  },
+
   // POST /api/payments/:id/refund — owner or admin, only after SUCCESS.
   async requestRefund(id, requester, { amount } = {}) {
     let payment = await findPaymentOrThrow(id);

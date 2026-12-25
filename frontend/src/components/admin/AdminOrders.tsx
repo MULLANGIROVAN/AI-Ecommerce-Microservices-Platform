@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { ChevronDown, ChevronRight, Ban } from 'lucide-react'
-import { getAllOrders, updateOrderStatus, ADMIN_TRANSITIONS } from '@/services/admin'
+import { getAllOrders, updateOrderStatus, approveCancelOrder, rejectCancelOrder, ADMIN_TRANSITIONS } from '@/services/admin'
 import { cancelOrder } from '@/services/orders'
 import { Loading } from '@/components/common/Loading'
 import { ErrorState } from '@/components/common/ErrorState'
@@ -12,7 +12,7 @@ import type { Order, OrderStatus, PagedResponse } from '@/types'
 const PAGE_SIZE = 20
 const STATUS_OPTIONS: (OrderStatus | '')[] = [
   '', 'PENDING', 'PAYMENT_PENDING', 'PAYMENT_FAILED', 'CONFIRMED',
-  'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED',
+  'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCEL_REQUESTED', 'CANCELLED',
 ]
 
 const statusBadge = (s: OrderStatus) => {
@@ -21,6 +21,7 @@ const statusBadge = (s: OrderStatus) => {
     : s === 'CANCELLED' ? 'bg-red-100 text-red-700'
     : s === 'PAYMENT_FAILED' ? 'bg-red-100 text-red-700'
     : s === 'PAYMENT_PENDING' || s === 'PENDING' ? 'bg-amber-100 text-amber-700'
+    : s === 'CANCEL_REQUESTED' ? 'bg-violet-100 text-violet-700'
     : 'bg-blue-100 text-blue-700'
   return <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${tone}`}>{s.replace(/_/g, ' ')}</span>
 }
@@ -55,6 +56,35 @@ export function AdminOrders() {
     try {
       await updateOrderStatus(order.id, status)
       setNotice(`Order #${order.id.slice(0, 8)} → ${status.replace(/_/g, ' ')}`)
+      load()
+    } catch (e) {
+      setError(normalizeError(e).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const approveCancel = async (order: Order) => {
+    if (!window.confirm(`Approve cancellation for order #${order.id.slice(0, 8)}? Any successful payment will be refunded and stock released.`)) return
+    setBusy(order.id)
+    try {
+      await approveCancelOrder(order.id)
+      setNotice(`Order #${order.id.slice(0, 8)} cancelled — refund issued if paid.`)
+      load()
+    } catch (e) {
+      setError(normalizeError(e).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const rejectCancel = async (order: Order) => {
+    const reason = window.prompt(`Reject the cancellation request for order #${order.id.slice(0, 8)}?\nOptional reason shown to the customer:`)
+    if (reason === null) return // cancelled prompt
+    setBusy(order.id)
+    try {
+      await rejectCancelOrder(order.id, reason.trim() || undefined)
+      setNotice(`Cancellation request for order #${order.id.slice(0, 8)} rejected.`)
       load()
     } catch (e) {
       setError(normalizeError(e).message)
@@ -176,7 +206,24 @@ export function AdminOrders() {
                                     <Ban className="h-3.5 w-3.5" /> Cancel order
                                   </Button>
                                 )}
-                                {transitions.length === 0 && !cancellable && (
+                                {o.status === 'CANCEL_REQUESTED' && (
+                                  <div className="flex flex-col gap-1.5">
+                                    <p className="text-xs text-ink-500">
+                                      Customer requested cancellation
+                                      {o.statusBeforeCancelRequest && ` (was ${o.statusBeforeCancelRequest.replace(/_/g, ' ').toLowerCase()})`}.
+                                      Approving refunds any successful payment.
+                                    </p>
+                                    <div className="flex flex-wrap gap-1.5">
+                                      <Button size="sm" disabled={busy === o.id} onClick={(e) => { e.stopPropagation(); approveCancel(o) }}>
+                                        Approve & refund
+                                      </Button>
+                                      <Button size="sm" variant="outline" disabled={busy === o.id} onClick={(e) => { e.stopPropagation(); rejectCancel(o) }}>
+                                        Reject
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                                {transitions.length === 0 && !cancellable && o.status !== 'CANCEL_REQUESTED' && (
                                   <p className="text-sm text-ink-400">No further transitions allowed.</p>
                                 )}
                               </div>

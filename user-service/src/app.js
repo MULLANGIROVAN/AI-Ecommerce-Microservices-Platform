@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const userRoutes = require('./routes/user.routes');
+const internalUserRoutes = require('./routes/internal.routes');
 const errorMiddleware = require('./middleware/error.middleware');
 
 const app = express();
@@ -11,6 +12,7 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'UP', service: 'user-service' });
 });
 
+app.use('/internal/users', internalUserRoutes);
 app.use('/api/users', userRoutes);
 
 app.use((req, res) => {

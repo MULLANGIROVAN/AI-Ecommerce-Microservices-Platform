@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block content %}
 <h3>Order Confirmed</h3>
-<p>Hi {{ customer_name or user_email }},</p>
+<p>Hi {{ customer_name or 'there' }},</p>
 <p>Thank you! Your order <strong>#{{ order_id }}</strong> has been confirmed.</p>
 {% if total_amount %}<p><strong>Total:</strong> {{ currency or 'INR' }} {{ total_amount }}</p>{% endif %}
 <p>We'll notify you when your order ships.</p>

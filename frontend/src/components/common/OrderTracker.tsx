@@ -23,7 +23,8 @@ function reachedIndex(status: string): number {
     case 'DELIVERED': return 3
     case 'SHIPPED': return 2
     case 'CONFIRMED':
-    case 'PROCESSING': return 1
+    case 'PROCESSING':
+    case 'CANCEL_REQUESTED': return 1
     default: return 0 // PENDING, PAYMENT_PENDING, PAYMENT_FAILED, CANCELLED
   }
 }
@@ -68,6 +69,7 @@ export function OrderTracker({
   const delivered = status === 'DELIVERED'
   const cancelled = status === 'CANCELLED'
   const failed = status === 'PAYMENT_FAILED'
+  const cancelRequested = status === 'CANCEL_REQUESTED'
   const moving = !delivered && !cancelled
 
   // Dates shown under each milestone: placed = order date, confirmed =
@@ -95,12 +97,14 @@ export function OrderTracker({
             delivered && 'bg-brand-100 text-brand-800',
             cancelled && 'bg-red-100 text-red-800',
             failed && 'bg-red-100 text-red-800',
-            moving && 'bg-amber-100 text-amber-800',
+            cancelRequested && 'bg-violet-100 text-violet-800',
+            moving && !cancelRequested && 'bg-amber-100 text-amber-800',
           )}>
             {delivered && 'Delivered'}
             {cancelled && 'Cancelled'}
             {failed && 'Payment failed'}
-            {moving && statusLabel(reached)}
+            {cancelRequested && 'Cancellation pending'}
+            {moving && !cancelRequested && statusLabel(reached)}
           </span>
           {eta && !delivered && !cancelled && (
             <span className="text-xs text-ink-400">Est. delivery {eta}</span>

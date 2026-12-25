@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const paymentRoutes = require('./routes/payment.routes');
+const internalPaymentRoutes = require('./routes/internal.routes');
 const paymentController = require('./controllers/payment.controller');
 const errorMiddleware = require('./middleware/error.middleware');
 
@@ -21,6 +22,7 @@ app.get('/health', (req, res) => {
 });
 
 app.use('/api/payments', paymentRoutes);
+app.use('/internal/payments', internalPaymentRoutes);
 
 app.use((req, res) => {
   res.status(404).json({

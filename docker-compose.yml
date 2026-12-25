@@ -188,6 +188,7 @@ services:
       PORT: "8083"
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@postgres:5432/ecommerce_user
       JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN}
       EUREKA_HOST: eureka-server
       EUREKA_PORT: "8761"
       EUREKA_INSTANCE_HOST: user-service

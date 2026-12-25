@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block content %}
 <h3>Order Cancelled</h3>
-<p>Hi {{ customer_name or user_email }},</p>
+<p>Hi {{ customer_name or 'there' }},</p>
 <p>Your order <strong>#{{ order_id }}</strong> has been cancelled.</p>
 {% if refund_amount %}<p>A refund of <strong>{{ currency or 'INR' }} {{ refund_amount }}</strong> has been initiated and will reflect in your account within 5-7 business days.</p>{% endif %}
 {% endblock %}

@@ -8,9 +8,12 @@ import type { Order } from '@/types'
 //   GET  /api/orders/my-orders -> Order[] (unpaginated, owner-scoped)
 //   GET  /api/orders/{uuid}    -> Order | 404 | 403 (owner or ADMIN only)
 //   PATCH /api/orders/{uuid}/cancel -> 204 (owner, eligible statuses only)
+//   POST  /api/orders/{uuid}/cancel-request -> Order (owner; CONFIRMED/
+//          PROCESSING only — parks the order in CANCEL_REQUESTED until
+//          an admin approves (refund + cancel) or rejects)
 //   GET  /api/orders           -> Page<Order> (ADMIN only — not used by UI)
 // Statuses: PENDING, PAYMENT_PENDING, PAYMENT_FAILED, CONFIRMED, PROCESSING,
-//           SHIPPED, DELIVERED, CANCELLED.
+//           SHIPPED, DELIVERED, CANCEL_REQUESTED, CANCELLED.
 
 export interface OrderItemInput {
   productId: number
@@ -47,6 +50,12 @@ export async function getOrder(id: string): Promise<Order | null> {
 
 export async function cancelOrder(id: string): Promise<void> {
   await api.patch(`/api/orders/${id}/cancel`)
+}
+
+// Request admin-approved cancellation (paid orders before shipping).
+export async function requestCancelOrder(id: string): Promise<Order> {
+  const res = await api.post<Order>(`/api/orders/${id}/cancel-request`)
+  return res.data
 }
 
 // Statuses the backend state machine allows a customer to cancel from:

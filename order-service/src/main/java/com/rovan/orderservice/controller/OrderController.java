@@ -3,6 +3,7 @@ package com.rovan.orderservice.controller;
 import com.rovan.orderservice.dto.OrderRequest;
 import com.rovan.orderservice.dto.OrderResponse;
 import com.rovan.orderservice.dto.PaymentStatusRequest;
+import com.rovan.orderservice.dto.RejectCancelRequest;
 import com.rovan.orderservice.dto.StatusUpdateRequest;
 import com.rovan.orderservice.service.OrderService;
 
@@ -112,6 +113,50 @@ public class OrderController {
                 (String) httpRequest.getAttribute("userEmail"),
                 (String) httpRequest.getAttribute("userRole"),
                 (String) httpRequest.getAttribute("authToken")
+        );
+    }
+
+    // Owner asks to cancel a confirmed/processing order — parks it in
+    // CANCEL_REQUESTED until an admin approves (refund + cancel) or
+    // rejects (restores the previous status).
+    @PostMapping("/{id}/cancel-request")
+    public OrderResponse requestCancel(
+            @PathVariable UUID id,
+            HttpServletRequest httpRequest) {
+
+        return orderService.requestCancel(
+                id,
+                (String) httpRequest.getAttribute("userEmail"),
+                (String) httpRequest.getAttribute("userRole")
+        );
+    }
+
+    // Admin approves: refunds the successful payment, releases stock,
+    // then cancels the order.
+    @PostMapping("/{id}/approve-cancel")
+    public OrderResponse approveCancel(
+            @PathVariable UUID id,
+            HttpServletRequest httpRequest) {
+
+        return orderService.approveCancel(
+                id,
+                (String) httpRequest.getAttribute("userRole"),
+                (String) httpRequest.getAttribute("authToken")
+        );
+    }
+
+    // Admin rejects with an optional reason shown to the customer; the
+    // order returns to its pre-request status.
+    @PostMapping("/{id}/reject-cancel")
+    public OrderResponse rejectCancel(
+            @PathVariable UUID id,
+            @RequestBody(required = false) @Valid RejectCancelRequest request,
+            HttpServletRequest httpRequest) {
+
+        return orderService.rejectCancel(
+                id,
+                (String) httpRequest.getAttribute("userRole"),
+                request != null ? request.getReason() : null
         );
     }
 }

@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block content %}
 <h3>Payment Failed</h3>
-<p>Hi {{ customer_name or user_email }},</p>
+<p>Hi {{ customer_name or 'there' }},</p>
 <p>Unfortunately, your payment for order <strong>#{{ order_id }}</strong> could not be completed.</p>
 {% if failure_reason %}<p><strong>Reason:</strong> {{ failure_reason }}</p>{% endif %}
 <p>No amount has been charged. Please try again or contact support.</p>

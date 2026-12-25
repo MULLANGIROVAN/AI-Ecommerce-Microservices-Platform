@@ -58,6 +58,34 @@ const paymentController = {
     }
   },
 
+  // Internal (X-Internal-Token) — latest SUCCESS payment for an order.
+  async paymentByOrder(req, res, next) {
+    try {
+      const payment = await paymentService.getSuccessfulPaymentByOrder(req.params.orderId);
+      if (!payment) {
+        return res.status(404).json({
+          status: 404,
+          error: 'Not Found',
+          message: 'No successful payment for this order',
+        });
+      }
+      res.status(200).json(payment);
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  // Internal (X-Internal-Token) — fully refund an order's successful
+  // payment; refunded:false when the order has no online payment.
+  async refundByOrder(req, res, next) {
+    try {
+      const result = await paymentService.refundByOrder(req.params.orderId);
+      res.status(200).json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+
   // Webhook: raw body + provider signature. No customer JWT — the
   // signature IS the authentication.
   async webhook(req, res, next) {

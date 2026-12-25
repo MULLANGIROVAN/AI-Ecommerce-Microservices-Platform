@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Package, CreditCard } from 'lucide-react'
-import { getOrder, cancelOrder, CUSTOMER_CANCELLABLE } from '@/services/orders'
+import { getOrder, cancelOrder, requestCancelOrder, CUSTOMER_CANCELLABLE } from '@/services/orders'
 import { getMyPayments } from '@/services/payments'
 import { payExistingOrder, payCodOrderOnline } from '@/services/checkout'
 import { formatDate, formatPrice } from '@/utils/format'
@@ -17,6 +17,7 @@ const STATUS_STYLES: Record<string, string> = {
   CONFIRMED: 'bg-emerald-100 text-emerald-800',
   PAYMENT_PENDING: 'bg-amber-100 text-amber-800',
   PAYMENT_FAILED: 'bg-red-100 text-red-800',
+  CANCEL_REQUESTED: 'bg-violet-100 text-violet-800',
   PENDING: 'bg-ink-100 text-ink-700',
   CANCELLED: 'bg-red-100 text-red-800',
 }
@@ -29,7 +30,7 @@ export function OrderDetailPage() {
   const [order, setOrder] = useState<Order | null>(null)
   const [payment, setPayment] = useState<Payment | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading')
-  const [busy, setBusy] = useState<'cancel' | 'pay' | null>(null)
+  const [busy, setBusy] = useState<'cancel' | 'pay' | 'request' | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const [actionInfo, setActionInfo] = useState<string | null>(null)
 
@@ -74,6 +75,21 @@ export function OrderDetailPage() {
       await load()
     } catch {
       setActionError('This order can no longer be cancelled.')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const onRequestCancel = async () => {
+    if (!order) return
+    if (!window.confirm(`Request cancellation for order ${order.id.slice(0, 8)}? An admin will review it — if approved, your payment is refunded.`)) return
+    setBusy('request')
+    setActionError(null)
+    try {
+      await requestCancelOrder(order.id)
+      await load()
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : 'Could not submit the cancellation request')
     } finally {
       setBusy(null)
     }
@@ -142,6 +158,12 @@ export function OrderDetailPage() {
   const isCod = payment?.paymentMethod === 'COD'
   const codPayable = isCod && payment?.status === 'PENDING' && order.status === 'CONFIRMED'
   const cancellable = isCod && (CUSTOMER_CANCELLABLE.has(order.status) || order.status === 'CONFIRMED')
+  // Paid orders before shipping can ask for cancellation — an admin
+  // approves (refund + cancel) or rejects. COD orders keep the instant
+  // cancel above; a COD order already in PROCESSING can still request.
+  const cancelRequestable = order.status === 'PROCESSING'
+    || (order.status === 'CONFIRMED' && !isCod)
+  const cancelRequested = order.status === 'CANCEL_REQUESTED'
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
@@ -241,7 +263,18 @@ export function OrderDetailPage() {
                   {busy === 'cancel' ? 'Cancelling…' : 'Cancel order'}
                 </Button>
               )}
-              {!payable && !codPayable && !cancellable && (
+              {cancelRequestable && (
+                <Button variant="outline" className="w-full border-amber-300 text-amber-700 hover:bg-amber-50" onClick={onRequestCancel} disabled={busy != null}>
+                  {busy === 'request' ? 'Submitting…' : 'Request cancellation'}
+                </Button>
+              )}
+              {cancelRequested && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                  Cancellation requested — awaiting admin approval.
+                  {order.statusBeforeCancelRequest && ` Order was ${order.statusBeforeCancelRequest.replace(/_/g, ' ').toLowerCase()}.`}
+                </p>
+              )}
+              {!payable && !codPayable && !cancellable && !cancelRequestable && !cancelRequested && (
                 <p className="text-xs text-ink-400">No actions available for this order status.</p>
               )}
             </div>

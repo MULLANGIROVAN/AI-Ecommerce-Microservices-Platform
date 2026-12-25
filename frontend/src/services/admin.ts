@@ -25,6 +25,18 @@ export async function updateOrderStatus(id: string, status: OrderStatus): Promis
   return res.data
 }
 
+// Admin-approved cancellation flow: approve refunds the successful
+// payment + releases stock + cancels; reject restores the prior status.
+export async function approveCancelOrder(id: string): Promise<Order> {
+  const res = await api.post<Order>(`/api/orders/${id}/approve-cancel`)
+  return res.data
+}
+
+export async function rejectCancelOrder(id: string, reason?: string): Promise<Order> {
+  const res = await api.post<Order>(`/api/orders/${id}/reject-cancel`, { reason: reason ?? null })
+  return res.data
+}
+
 // Transitions an admin may legitimately trigger from each state, mirroring
 // the backend state machine. Terminal states offer nothing.
 export const ADMIN_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
@@ -35,5 +47,7 @@ export const ADMIN_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   PROCESSING: ['SHIPPED'],
   SHIPPED: ['DELIVERED'],
   DELIVERED: [],
+  // Resolved only via approve/reject-cancel — no manual transitions.
+  CANCEL_REQUESTED: [],
   CANCELLED: [],
 }

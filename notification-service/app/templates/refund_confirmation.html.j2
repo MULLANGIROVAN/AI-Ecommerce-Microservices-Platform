@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block content %}
 <h3>Refund Processed</h3>
-<p>Hi {{ customer_name or user_email }},</p>
+<p>Hi {{ customer_name or 'there' }},</p>
 <p>A refund for order <strong>#{{ order_id }}</strong> has been processed.</p>
 {% if refund_amount %}<p><strong>Refund amount:</strong> {{ currency or 'INR' }} {{ refund_amount }}</p>{% endif %}
 <p>The amount will reflect in your original payment method within 5-7 business days.</p>

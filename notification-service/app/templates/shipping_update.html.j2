@@ -1,7 +1,7 @@
 {% extends "base.html.j2" %}
 {% block content %}
 <h3>Your Order Has Shipped</h3>
-<p>Hi {{ customer_name or user_email }},</p>
+<p>Hi {{ customer_name or 'there' }},</p>
 <p>Great news — order <strong>#{{ order_id }}</strong> is on its way!</p>
 {% if carrier %}<p><strong>Carrier:</strong> {{ carrier }}</p>{% endif %}
 {% if tracking_number %}<p><strong>Tracking number:</strong> {{ tracking_number }}</p>{% endif %}
